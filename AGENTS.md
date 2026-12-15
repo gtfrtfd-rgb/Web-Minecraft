@@ -1,0 +1,125 @@
+# AGENTS.md
+
+Памятка для агентов и людей, которые правят этот проект. Здесь всё, что нужно,
+чтобы поставить доску на место и ничего не сломать.
+
+## Что это
+
+Небольшой воксельный «майнкрафт» на three.js r187 с оригинальными ассетами из
+`assets/minecraft`. Интерфейс на русском. Генерация мира детерминирована по сиду.
+
+Стек:
+
+- TypeScript 5.9, исходники в `src/**/*.ts`.
+- Node.js 22.18+ (нужен встроенный запуск `.ts` через type stripping).
+- three.js r187 подключается в браузере через importmap с CDN.
+- Своя статика без зависимостей: `serve.js`.
+- Тесты на встроенном `node:test`.
+
+## Команды
+
+```bash
+npm install          # один раз: типы и компилятор
+npm run build        # tsc -> dist/ (то, что грузит браузер)
+npm start            # build + статический сервер на http://localhost:8080
+npm test             # 50 автотестов, node --test по tests/**/*.test.ts
+npm run typecheck    # tsc --noEmit по src + tests
+npm run check        # typecheck + test
+```
+
+Порядок перед сдачей: `npm run check`, затем `npm run build`.
+
+## Структура
+
+```
+src/main.ts               вход: загрузка ассетов, генерация, ввод, HUD, debug API
+src/world/blocks.ts       реестр блоков, ID, флаги (opaque/solid/cutout/liquid)
+src/world/chunk.ts        Chunk, индексация y*256 + z*16 + x
+src/world/world.ts        чанки, правки блоков, spawn, экспорт сохранения
+src/world/terrain.ts      высоты, биомы, руды, деревья, растения
+src/world/save.ts         localStorage (ключ minecraft-js.save.v1)
+src/util/noise.ts         hash2i, mulberry32, noise2, fbm2, clamp, smoothstep
+src/player/player.ts      физика, коллизии AABB, плавание, полёт
+src/player/controls.ts    клавиатура, мышь, pointer lock
+src/player/raycast.ts     DDA-рейкаст по вокселям
+src/render/atlas.ts       сборка атласа, подсветка прозрачных краёв кактуса
+src/render/models.ts      blockstates/модели, грани для мешера, иконки GUI
+src/render/mesher.ts      геометрия чанка: solid/cutout/water, AO, небо
+src/render/chunkRenderer.ts материалы и пересборка грязных чанков
+src/render/sky.ts         небо, солнце, луна, звёзды, облака, цикл дня
+src/ui/hud.ts             хотбар, пикер блоков, оверлей, отладка, иконки
+tests/*.test.ts           node:test, импортируют src напрямую через .ts
+dist/                     сгенерированный JS + sourcemaps, руками не править
+```
+
+## Правила TypeScript
+
+- Исходник — только `.ts`. Не возвращай `.js` в `src` и `tests`.
+- Относительные импорты пишутся с расширением `.ts`:
+  `import { ID } from './blocks.ts';`. Сборка переписывает их в `.js`.
+- `dist/` — артефакт `npm run build`. Не редактируй и не коммить правки в нём.
+- `tsconfig.json` — проверка типов (`noEmit`, включает `src` и `tests`).
+- `tsconfig.build.json` — сборка (`rootDir: src`, `outDir: dist`,
+  `rewriteRelativeImportExtensions`).
+- Строгий режим включён. Избегай `any`; для внешних JSON используй локальные
+  интерфейсы и `unknown` + проверки. Публичные поля классов объявляй явно.
+- Node запускает `.ts` без сборки, но только type stripping: без `enum`,
+  `namespace` и parameter properties.
+
+## Конвенции кода
+
+- Модули маленькие, экспорт по делу: классы — `export class`, утилиты —
+  `export function`.
+- Мир: сид и правки блоков — единственное состояние. Никаких скрытых глобалов,
+  кроме `window.__mcjs` при `?debug`.
+- Детерминизм: любые случайности — через `mulberry32`/`hash2i` от сида.
+  Не зови `Math.random()` в генерации мира (только в звёздах неба).
+- Блоки: новый блок — строка в `DEFS` в `src/world/blocks.ts`; текстуры и
+  модели берутся из `assets/minecraft` по имени.
+- Мешер читает только `getBlockFast` (никогда не генерирует чанки).
+- Физика игрока — `EPS = 1e-3`, границы блоков по осям, не по диагонали.
+
+## Тесты
+
+- `npm test` должен давать 50/50.
+- Тесты импортируют `../src/...( .ts )` и используют `node:assert/strict`.
+- Фиктивные миры/террейны делаются структурно: `raycast` принимает
+  `RaycastWorld` (только `getBlockFast`), `World` принимает `TerrainLike`
+  (только `generate`). Не тяни в тест весь класс.
+- Новое поведение мира/генерации проверяй тестом на детерминизм и границы.
+
+## Проверка в браузере
+
+```bash
+npm start
+```
+
+- Игра: `http://localhost:8080`.
+- Отладка: `http://localhost:8080/?debug` — появляется `window.__mcjs`
+  (`THREE, scene, camera, renderer, world, terrain, player, controls, hud, sky,
+  chunkRenderer, mesher, atlas, repository, seed, markDirty, saveNow, ID, BLOCKS`).
+- Сохранение живёт в `localStorage` конкретного origin. Не проверяй правки на
+  origin с пользовательским сохранением: используй `http://127.0.0.1:8080`,
+  он считается отдельным origin от `localhost`.
+- «Новый мир» на стартовом экране чистит сохранение.
+
+## Ассеты и рендер
+
+- `assets/minecraft` — оригинальные blockstates, модели и текстуры. Не
+  переименовывай и не оптимизируй их без нужды.
+- Атлас: каждый ключ — путь без `.png`, например `block/stone`.
+- Иконки инвентаря: куб — три грани; iso — аффинные матрицы граней,
+  `ISO_SCALE = 28 / projected 16³ width`, центр проекции — `(8,8,8)`;
+  плоская — одна текстура. Изменение проекции ломает совпадение с ванильными
+  спрайтами.
+- Прозрачные края кактуса заливаются цветом соседей в `atlas.ts`
+  (`fillTransparent`), а `cullSame` убирает общие грани между кактусами.
+- Вода: `water_still` — серая текстура, цвет задаётся `tint: 0x3f76e4`.
+
+## Чего не делать
+
+- Не менять `index.html` обратно на `src/main.js`: браузер грузит `dist/main.js`.
+- Не править `dist/` вручную и не считать его источником истины.
+- Не добавлять зависимости в рантайм: всё, что нужно игре, — three.js с CDN.
+- Не ломать сохранение: формат `minecraft-js.save.v1` и поля
+  `seed/edits/player/hotbar/selected/time` должны читаться старыми сейвами.

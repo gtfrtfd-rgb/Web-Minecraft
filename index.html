@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Minecraft JS</title>
+  <link rel="stylesheet" href="./styles.css">
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="app"></div>
+
+  <div id="hud">
+    <div id="crosshair"></div>
+    <div id="water-tint" class="hidden"></div>
+    <div id="debug" class="hidden"></div>
+    <div id="toast"></div>
+    <div id="hotbar">
+      <div id="hotbar-selection"></div>
+      <div id="hotbar-slots"></div>
+    </div>
+  </div>
+
+  <div id="picker" class="hidden">
+    <div class="picker-panel">
+      <div class="picker-head">
+        <h2>Блоки</h2>
+        <p>Клик — положить в выбранный слот · E — закрыть</p>
+      </div>
+      <div id="picker-grid"></div>
+    </div>
+  </div>
+
+  <div id="overlay">
+    <div class="overlay-card">
+      <img id="overlay-logo" src="assets/minecraft/textures/gui/title/minecraft.png" alt="Minecraft">
+      <h1 id="overlay-title">Minecraft JS</h1>
+      <p id="overlay-status">Загрузка...</p>
+      <div id="progress" class="hidden">
+        <div id="progress-bar"></div>
+      </div>
+      <button id="play-button" type="button" class="hidden">Играть</button>
+      <div id="overlay-controls" class="hidden">
+        <div><b>WASD / стрелки</b><span>движение</span></div>
+        <div><b>Пробел</b><span>прыжок / вверх</span></div>
+        <div><b>Shift</b><span>бег / вниз в полёте</span></div>
+        <div><b>ЛКМ</b><span>сломать блок</span></div>
+        <div><b>ПКМ</b><span>поставить блок</span></div>
+        <div><b>СКМ</b><span>выбрать блок</span></div>
+        <div><b>1–9 / колесо</b><span>слот хотбара</span></div>
+        <div><b>E</b><span>инвентарь блоков</span></div>
+        <div><b>F</b><span>полёт</span></div>
+        <div><b>F3</b><span>отладка</span></div>
+        <div><b>Esc</b><span>пауза</span></div>
+        <div><b>R</b><span>на точку спавна (в паузе)</span></div>
+      </div>
+      <button id="reset-button" type="button" class="ghost hidden">Новый мир</button>
+      <p class="footer">Оригинальные ассеты Minecraft · three.js r187</p>
+    </div>
+  </div>
+
+  <script type="module" src="./dist/main.js"></script>
+</body>
+</html>

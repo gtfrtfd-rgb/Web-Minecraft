@@ -1,0 +1,23 @@
+# Dependencies
+node_modules/
+
+# Build output (npm run build regenerates it)
+dist/
+
+# Local backups and logs
+*.backup
+*.log
+npm-debug.log*
+*.tsbuildinfo
+
+# Editor / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Local environment
+.env
+.env.*
+*.local
