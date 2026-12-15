@@ -2,12 +2,11 @@
 
 import * as THREE from 'three';
 import { isLiquid, isSolid } from '../world/blocks.ts';
+import { EYE_HEIGHT, PLAYER_HEIGHT, PLAYER_WIDTH } from './constants.ts';
 import type { Vec3 } from '../world/world.ts';
 import type { World } from '../world/world.ts';
 
-export const PLAYER_WIDTH = 0.3;
-export const PLAYER_HEIGHT = 1.8;
-export const EYE_HEIGHT = 1.62;
+export { EYE_HEIGHT, PLAYER_HEIGHT, PLAYER_WIDTH } from './constants.ts';
 const GRAVITY = 32;
 const JUMP_SPEED = 8.96;
 const WALK_SPEED = 4.4;

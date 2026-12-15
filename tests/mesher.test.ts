@@ -1,0 +1,263 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import { ID } from '../src/world/blocks.ts';
+import { CHUNK_SIZE, WORLD_HEIGHT } from '../src/world/chunk.ts';
+import {
+  CHUNK_VOLUME, PADDED_COLUMN, PADDED_SIZE, PADDED_VOLUME,
+  buildChunkGeometry, compileRenderTable, createRenderTable, linearColor,
+  packChunkBlocks,
+} from '../src/render/mesherCore.ts';
+import type {
+  ChunkGeometryData, ChunkMeshInput, FaceTemplate, Point3, RenderTable,
+} from '../src/render/mesherCore.ts';
+
+const WATER_RECT = { u0: 0.25, v0: 0.5, u1: 0.375, v1: 0.625 };
+
+function face(
+  corners: number[][], normal: Point3, cull: Point3 | null, tint: number | null = null,
+): FaceTemplate {
+  return {
+    positions: new Float32Array(corners.flat()),
+    uvs: new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]),
+    normal,
+    cull,
+    tint,
+    ao: true,
+    shade: 1,
+  };
+}
+
+function cubeFaces(): FaceTemplate[] {
+  return [
+    face([[0, 0, 0], [1, 0, 0], [1, 0, 1], [0, 0, 1]], [0, -1, 0], [0, -1, 0]),
+    face([[0, 1, 0], [0, 1, 1], [1, 1, 1], [1, 1, 0]], [0, 1, 0], [0, 1, 0]),
+    face([[0, 0, 0], [0, 1, 0], [1, 1, 0], [1, 0, 0]], [0, 0, -1], [0, 0, -1]),
+    face([[0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]], [0, 0, 1], [0, 0, 1]),
+    face([[0, 0, 0], [0, 0, 1], [0, 1, 1], [0, 1, 0]], [-1, 0, 0], [-1, 0, 0]),
+    face([[1, 0, 0], [1, 1, 0], [1, 1, 1], [1, 0, 1]], [1, 0, 0], [1, 0, 0]),
+  ];
+}
+
+function makeTable(extra: Array<[number, FaceTemplate[]]> = []): RenderTable {
+  const faces = new Map<number, FaceTemplate[]>([
+    [ID.stone, cubeFaces()],
+    [ID.dirt, cubeFaces()],
+    [ID.glass, cubeFaces()],
+    [ID.sand, cubeFaces()],
+    [ID.bricks, cubeFaces()],
+    ...extra,
+  ]);
+  return createRenderTable(faces, WATER_RECT);
+}
+
+function padSet(blocks: Uint16Array, x: number, y: number, z: number, id: number): void {
+  blocks[y * PADDED_COLUMN + (z + 1) * PADDED_SIZE + (x + 1)] = id;
+}
+
+function paddedInput(blocks: Uint16Array): ChunkMeshInput {
+  return { blocks, neighborMask: 1 << 4 };
+}
+
+function chunkBlock(data: Uint16Array, x: number, y: number, z: number, id: number): void {
+  data[(y << 8) | (z << 4) | x] = id;
+}
+
+function quadCount(geometry: { indices: Uint32Array } | null): number {
+  return geometry ? geometry.indices.length / 6 : 0;
+}
+
+test('packChunkBlocks copies loaded borders and tracks neighbor presence', () => {
+  const center = new Uint16Array(CHUNK_VOLUME);
+  chunkBlock(center, 2, 20, 4, ID.stone);
+
+  const makeNeighbor = (x: number, y: number, z: number, id: number): Uint16Array => {
+    const data = new Uint16Array(CHUNK_VOLUME);
+    chunkBlock(data, x, y, z, id);
+    return data;
+  };
+  const east = makeNeighbor(0, 10, 3, ID.dirt);
+  const west = makeNeighbor(15, 10, 5, ID.stone);
+  const north = makeNeighbor(2, 10, 15, ID.glass);
+  const south = makeNeighbor(7, 10, 0, ID.sand);
+  const northWest = makeNeighbor(15, 10, 15, ID.bricks);
+  const southEast = makeNeighbor(0, 10, 0, ID.gravel);
+  const wrongSize = new Uint16Array(5);
+  const neighbors: Record<string, Uint16Array | null> = {
+    '1,0': east,
+    '-1,0': west,
+    '0,-1': north,
+    '0,1': south,
+    '-1,-1': northWest,
+    '1,1': southEast,
+    '1,-1': wrongSize,
+  };
+
+  const packed = packChunkBlocks(center, (dx, dz) => neighbors[`${dx},${dz}`] ?? null);
+  const at = (x: number, y: number, z: number): number =>
+    packed.blocks[y * PADDED_COLUMN + (z + 1) * PADDED_SIZE + (x + 1)];
+
+  assert.equal(packed.blocks.length, PADDED_VOLUME);
+  assert.equal(at(2, 20, 4), ID.stone);
+  assert.equal(at(CHUNK_SIZE, 10, 3), ID.dirt);
+  assert.equal(at(-1, 10, 5), ID.stone);
+  assert.equal(at(2, 10, -1), ID.glass);
+  assert.equal(at(7, 10, CHUNK_SIZE), ID.sand);
+  assert.equal(at(-1, 10, -1), ID.bricks);
+  assert.equal(at(CHUNK_SIZE, 10, CHUNK_SIZE), ID.gravel);
+
+  // Neighbors present: NW, N, W, center, E, S, SE. The wrong-sized NE stays missing.
+  const expectedMask = (1 << 0) | (1 << 1) | (1 << 3) | (1 << 4)
+    | (1 << 5) | (1 << 7) | (1 << 8);
+  assert.equal(packed.neighborMask, expectedMask);
+  assert.equal(at(CHUNK_SIZE, 10, -1), 0);
+  assert.throws(() => packChunkBlocks(new Uint16Array(3), () => null));
+});
+
+test('a single cube emits six wound quads with finite vertex data', () => {
+  const table = compileRenderTable(makeTable());
+  const blocks = new Uint16Array(PADDED_VOLUME);
+  padSet(blocks, 5, 10, 5, ID.stone);
+  const geometry = buildChunkGeometry(paddedInput(blocks), table);
+
+  assert.equal(geometry.cutout, null);
+  assert.equal(geometry.water, null);
+  const solid = geometry.solid;
+  assert.ok(solid);
+  assert.equal(quadCount(solid), 6);
+  assert.equal(solid.positions.length, 24 * 3);
+  assert.equal(solid.normals.length, 24 * 3);
+  assert.equal(solid.uvs.length, 24 * 2);
+  assert.equal(solid.colors.length, 24 * 3);
+  assert.equal(solid.indices.length, 36);
+
+  for (const index of solid.indices) assert.ok(index < 24);
+  for (let i = 0; i < solid.indices.length; i += 3) {
+    const i0 = solid.indices[i] * 3;
+    const i1 = solid.indices[i + 1] * 3;
+    const i2 = solid.indices[i + 2] * 3;
+    const ax: number = solid.positions[i1] - solid.positions[i0];
+    const ay: number = solid.positions[i1 + 1] - solid.positions[i0 + 1];
+    const az: number = solid.positions[i1 + 2] - solid.positions[i0 + 2];
+    const bx: number = solid.positions[i2] - solid.positions[i0];
+    const by: number = solid.positions[i2 + 1] - solid.positions[i0 + 1];
+    const bz: number = solid.positions[i2 + 2] - solid.positions[i0 + 2];
+    const cx: number = ay * bz - az * by;
+    const cy: number = az * bx - ax * bz;
+    const cz: number = ax * by - ay * bx;
+    const dot: number = cx * solid.normals[i0] + cy * solid.normals[i0 + 1] + cz * solid.normals[i0 + 2];
+    assert.ok(dot > 0, `triangle ${i / 3} faces away from its normal`);
+  }
+
+  for (let i = 0; i < solid.positions.length; i += 3) {
+    assert.ok(solid.positions[i] >= 5 && solid.positions[i] <= 6);
+    assert.ok(solid.positions[i + 1] >= 10 && solid.positions[i + 1] <= 11);
+    assert.ok(solid.positions[i + 2] >= 5 && solid.positions[i + 2] <= 6);
+  }
+  for (let i = 0; i < solid.colors.length; i += 3) {
+    assert.ok(solid.colors[i] > 0 && solid.colors[i] <= 1);
+    assert.equal(solid.colors[i], solid.colors[i + 1]);
+    assert.equal(solid.colors[i], solid.colors[i + 2]);
+  }
+});
+
+test('hidden faces and repeated glass faces are culled into the right layers', () => {
+  const table = compileRenderTable(makeTable());
+  const blocks = new Uint16Array(PADDED_VOLUME);
+  padSet(blocks, 5, 10, 5, ID.stone);
+  padSet(blocks, 6, 10, 5, ID.stone);
+  padSet(blocks, 9, 11, 9, ID.glass);
+  padSet(blocks, 10, 11, 9, ID.glass);
+  const geometry = buildChunkGeometry(paddedInput(blocks), table);
+
+  assert.ok(geometry.solid);
+  assert.ok(geometry.cutout);
+  // Two cubes share one face: 12 - 2 = 10 quads.
+  assert.equal(quadCount(geometry.solid), 10);
+  // Glass shares a face and uses cullSame, so the pair also emits 10 quads.
+  assert.equal(quadCount(geometry.cutout), 10);
+  assert.equal(geometry.water, null);
+});
+
+test('water emits a tinted surface with the lowered top and atlas UVs', () => {
+  const table = compileRenderTable(makeTable());
+  const blocks = new Uint16Array(PADDED_VOLUME);
+  padSet(blocks, 3, 4, 3, ID.stone);
+  padSet(blocks, 3, 5, 3, ID.water);
+  const geometry = buildChunkGeometry(paddedInput(blocks), table);
+
+  assert.ok(geometry.water);
+  assert.ok(geometry.solid);
+  // Bottom is hidden by stone; top plus four sides remain.
+  assert.equal(quadCount(geometry.water), 5);
+  let maxY = -Infinity;
+  let minY = Infinity;
+  for (let i = 0; i < geometry.water.positions.length; i += 3) {
+    maxY = Math.max(maxY, geometry.water.positions[i + 1]);
+    minY = Math.min(minY, geometry.water.positions[i + 1]);
+  }
+  assert.ok(Math.abs(maxY - 5.9) < 1e-5);
+  assert.ok(Math.abs(minY - 5) < 1e-5);
+
+  const expected = linearColor(0x3f76e4);
+  for (let i = 0; i < geometry.water.colors.length; i += 3) {
+    const scale: number = geometry.water.colors[i] / expected[0];
+    assert.ok(scale > 0 && scale <= 1.0001);
+    assert.ok(Math.abs(geometry.water.colors[i + 1] - expected[1] * scale) < 1e-5);
+    assert.ok(Math.abs(geometry.water.colors[i + 2] - expected[2] * scale) < 1e-5);
+  }
+  for (let i = 0; i < geometry.water.uvs.length; i += 2) {
+    const u: number = geometry.water.uvs[i];
+    const v: number = geometry.water.uvs[i + 1];
+    assert.ok((Math.abs(u - WATER_RECT.u0) < 1e-6 || Math.abs(u - WATER_RECT.u1) < 1e-6));
+    assert.ok((Math.abs(v - WATER_RECT.v0) < 1e-6 || Math.abs(v - WATER_RECT.v1) < 1e-6));
+  }
+});
+
+test('render table mirrors block flags, water rect and linear tint colors', () => {
+  const table = makeTable();
+  assert.equal(table.waterId, ID.water);
+  assert.deepEqual(table.waterRect, WATER_RECT);
+  assert.equal(table.opaque[ID.stone], 1);
+  assert.equal(table.opaque[ID.glass], 0);
+  assert.equal(table.cutout[ID.glass], 1);
+  assert.equal(table.cullSame[ID.glass], 1);
+  assert.ok(table.faces[ID.stone]);
+
+  const water = linearColor(0x3f76e4);
+  assert.deepEqual(table.waterColor, water);
+  const grass = linearColor(0x91bd59);
+  assert.ok(Math.abs(table.colors[ID.grass_block * 3] - grass[0]) < 1e-6);
+  assert.ok(Math.abs(table.colors[ID.grass_block * 3 + 1] - grass[1]) < 1e-6);
+  assert.ok(Math.abs(table.colors[ID.grass_block * 3 + 2] - grass[2]) < 1e-6);
+  assert.deepEqual(linearColor(0xffffff), [1, 1, 1]);
+  assert.deepEqual(linearColor(0x000000), [0, 0, 0]);
+
+  const compiled = compileRenderTable(table);
+  assert.equal(compiled.faces[ID.stone]?.length, 6);
+  assert.equal(compiled.faces[ID.stone]?.[0].flip, false);
+  assert.ok(compiled.faces[ID.stone]?.[0].aoOffsets);
+  assert.equal(compiled.faces[ID.stone]?.[0].aoOffsets?.length, 36);
+});
+
+test('geometry layer builder grows beyond its initial quad capacity', () => {
+  const table = compileRenderTable(makeTable());
+  const blocks = new Uint16Array(PADDED_VOLUME);
+  // 14x14x14 spaced-out cubes would be too many; 6x6x6 with gaps gives each
+  // cube all six faces and forces the solid layer to grow past 512 quads.
+  const coords: number[] = [];
+  for (let y = 1; y < WORLD_HEIGHT - 1; y += 2) {
+    for (let z = 0; z < CHUNK_SIZE; z += 2) {
+      for (let x = 0; x < CHUNK_SIZE; x += 2) {
+        padSet(blocks, x, y, z, ID.stone);
+        coords.push(x, y, z);
+      }
+    }
+  }
+  const cubes = coords.length / 3;
+  assert.ok(cubes * 6 > 512);
+  const geometry: ChunkGeometryData = buildChunkGeometry(paddedInput(blocks), table);
+  assert.ok(geometry.solid);
+  assert.equal(quadCount(geometry.solid), cubes * 6);
+  assert.equal(geometry.solid.positions.length, cubes * 6 * 4 * 3);
+});

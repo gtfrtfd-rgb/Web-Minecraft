@@ -3,6 +3,7 @@
 
 import * as THREE from 'three';
 import type { AtlasRect, TextureAtlas } from './atlas.ts';
+import type { FaceTemplate } from './mesherCore.ts';
 import type { Block, BlockState } from '../world/blocks.ts';
 
 const ASSET_ROOT = 'assets/minecraft/';
@@ -65,16 +66,6 @@ interface ResolvedModel {
   elements: ModelElementJson[];
   ambientocclusion: boolean;
   display: Record<string, { rotation?: number[] }>;
-}
-
-export interface FaceTemplate {
-  positions: Float32Array;
-  uvs: Float32Array;
-  normal: Point3;
-  cull: Point3 | null;
-  tint: number | null;
-  ao: boolean;
-  shade: number;
 }
 
 export interface IconTexture {

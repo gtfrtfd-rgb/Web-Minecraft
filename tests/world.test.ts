@@ -132,3 +132,35 @@ test('findSpawn skips columns blocked by a canopy and falls back when empty', ()
   const empty = makeWorld();
   assert.deepEqual(empty.findSpawn(), { x: 8.5, y: 80, z: 8.5 });
 });
+
+test('insertGeneratedChunk stores worker data and replays edits', () => {
+  const world = makeWorld(1, { '0,4,0': ID.bricks, '-1,4,-1': ID.glass });
+  const data = new Uint16Array(CHUNK_SIZE * CHUNK_SIZE * WORLD_HEIGHT);
+  data[(2 << 8) | (3 << 4) | 4] = ID.stone;
+  const chunk = world.insertGeneratedChunk(0, 0, data);
+  assert.equal(chunk.generated, true);
+  assert.equal(world.getBlock(4, 2, 3), ID.stone);
+  assert.equal(world.getBlock(0, 4, 0), ID.bricks);
+  // Insertion is a no-op for a chunk that already exists.
+  const duplicate = new Uint16Array(data.length).fill(ID.dirt);
+  assert.equal(world.insertGeneratedChunk(0, 0, duplicate), chunk);
+  assert.equal(world.getBlock(4, 2, 3), ID.stone);
+  assert.throws(() => world.insertGeneratedChunk(1, 0, new Uint16Array(5)));
+
+  const negative = new Uint16Array(data.length);
+  negative[(2 << 8) | ((15) << 4) | 15] = ID.gold_ore;
+  world.insertGeneratedChunk(-1, -1, negative);
+  assert.equal(world.getBlock(-1, 2, -1), ID.gold_ore);
+  assert.equal(world.getBlock(-1, 4, -1), ID.glass);
+});
+
+test('block lookup keeps negative coordinates inside their chunk', () => {
+  const world = makeWorld();
+  world.ensureChunk(-1, -2);
+  assert.equal(world.setBlock(-1, GROUND, -17, ID.bricks), true);
+  assert.equal(world.getBlockFast(-1, GROUND, -17), ID.bricks);
+  assert.equal(world.getBlock(-1, GROUND, -17), ID.bricks);
+  assert.equal(world.getBlock(-2, GROUND, -17), ID.grass_block);
+  assert.equal(world.getBlock(-16, GROUND, -17), ID.grass_block);
+  assert.equal(world.highestOpaqueY(-1, -17), GROUND + 1);
+});

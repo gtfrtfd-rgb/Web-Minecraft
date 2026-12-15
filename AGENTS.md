@@ -22,7 +22,7 @@
 npm install          # один раз: типы и компилятор
 npm run build        # tsc -> dist/ (то, что грузит браузер)
 npm start            # build + статический сервер на http://localhost:8080
-npm test             # 50 автотестов, node --test по tests/**/*.test.ts
+npm test             # 81 автотест, node --test по tests/**/*.test.ts
 npm run typecheck    # tsc --noEmit по src + tests
 npm run check        # typecheck + test
 ```
@@ -36,20 +36,33 @@ Pages (`index.html`, `styles.css`, `dist/`, `assets/`).
 ## Структура
 
 ```
-src/main.ts               вход: загрузка ассетов, генерация, ввод, HUD, debug API
+src/main.ts               вход: HUD, запуск игры, обработка ошибок загрузки
+src/game/game.ts          сборка сцены, ввод, HUD, игровой цикл, debug API
+src/game/config.ts        константы, хотбар, поиск места спавна
+src/game/saveController.ts очередь сохранений без перезаписи старых снимков
+src/game/interactions.ts  ломание/установка/выбор блоков через raycast
+src/game/chunkStream.ts   подгрузка/выгрузка чанков вокруг игрока
+src/game/initialWorld.ts  загрузка стартовых чанков (воркеры или запасной путь)
+src/workers/protocol.ts   сообщения main↔worker и transferable-буферы
+src/workers/workerCore.ts обработчик запросов: рельеф и меш без three
+src/workers/gameWorker.ts вход module Web Worker
+src/workers/gameWorkers.ts пул воркеров и балансировка задач
 src/world/blocks.ts       реестр блоков, ID, флаги (opaque/solid/cutout/liquid)
 src/world/chunk.ts        Chunk, индексация y*256 + z*16 + x
 src/world/world.ts        чанки, правки блоков, spawn, экспорт сохранения
 src/world/terrain.ts      высоты, биомы, руды, деревья, растения
 src/world/save.ts         IndexedDB (БД minecraft-js, store saves) + миграция старого ключа localStorage
+src/util/async.ts         runConcurrent — ограниченный параллельный запуск
 src/util/noise.ts         hash2i, mulberry32, noise2, fbm2, clamp, smoothstep
+src/player/constants.ts   PLAYER_WIDTH, PLAYER_HEIGHT, EYE_HEIGHT
 src/player/player.ts      физика, коллизии AABB, плавание, полёт
 src/player/controls.ts    клавиатура, мышь, pointer lock
 src/player/raycast.ts     DDA-рейкаст по вокселям
 src/render/atlas.ts       сборка атласа, подсветка прозрачных краёв кактуса
 src/render/models.ts      blockstates/модели, грани для мешера, иконки GUI
-src/render/mesher.ts      геометрия чанка: solid/cutout/water, AO, небо
-src/render/chunkRenderer.ts материалы и пересборка грязных чанков
+src/render/mesherCore.ts  чистая геометрия чанка: solid/cutout/water, AO, небо (без three)
+src/render/mesher.ts      обёртка three.js: снимок чанка с соседями и BufferGeometry
+src/render/chunkRenderer.ts материалы, грязные чанки, воркеры/запасная сборка
 src/render/sky.ts         небо, солнце, луна, звёзды, облака, цикл дня
 src/ui/hud.ts             хотбар, пикер блоков, оверлей, отладка, иконки
 tests/*.test.ts           node:test, импортируют src напрямую через .ts
@@ -80,12 +93,17 @@ dist/                     сгенерированный JS + sourcemaps, рук
   Не зови `Math.random()` в генерации мира (только в звёздах неба).
 - Блоки: новый блок — строка в `DEFS` в `src/world/blocks.ts`; текстуры и
   модели берутся из `assets/minecraft` по имени.
-- Мешер читает только `getBlockFast` (никогда не генерирует чанки).
+- Мешер читает только уже загруженные чанки через `packChunkBlocks` (никогда не
+  генерирует чанки). `mesherCore.ts` не импортирует `three` и выполняется в
+  воркере; `mesher.ts` — только main-thread адаптер.
+- Воркеры: `gameWorker.ts` — module worker, собирается в `dist/workers/`.
+  Тяжёлые данные передаются через `Transferable` (буферы чанка и геометрии).
+  При отсутствии `Worker` или ошибке — синхронный fallback на главном потоке.
 - Физика игрока — `EPS = 1e-3`, границы блоков по осям, не по диагонали.
 
 ## Тесты
 
-- `npm test` должен давать 50/50.
+- `npm test` должен давать 81/81.
 - Тесты импортируют `../src/...( .ts )` и используют `node:assert/strict`.
 - Фиктивные миры/террейны делаются структурно: `raycast` принимает
   `RaycastWorld` (только `getBlockFast`), `World` принимает `TerrainLike`
@@ -104,7 +122,8 @@ npm start
 - Игра: `http://localhost:8080`.
 - Отладка: `http://localhost:8080/?debug` — появляется `window.__mcjs`
   (`THREE, scene, camera, renderer, world, terrain, player, controls, hud, sky,
-  chunkRenderer, mesher, atlas, repository, seed, markDirty, saveNow, ID, BLOCKS`).
+  chunkRenderer, mesher, atlas, repository, seed, markDirty, saveNow, ID, BLOCKS`,
+  а также `workers, streamer, interactions, saveController`).
 - Сохранение живёт в `IndexedDB` конкретного origin. Не проверяй правки на
   origin с пользовательским сохранением: используй `http://127.0.0.1:8080`,
   он считается отдельным origin от `localhost`.
@@ -130,5 +149,6 @@ npm start
 - Не добавлять зависимости в рантайм: всё, что нужно игре, — three.js с CDN.
 - Не ломать сохранение: формат `minecraft-js.save.v1`, поля
   `seed/edits/player/hotbar/selected/time` и старый ключ `localStorage`
-  должны читаться и переноситься в `IndexedDB`. Записи в `main.ts`
-  сериализуются через `saveChain`, чтобы старый снимок не перезаписал новый.
+  должны читаться и переноситься в `IndexedDB`. Записи сериализуются в
+  `game/saveController.ts` (`SaveController`), чтобы старый снимок не перезаписал
+  новый.

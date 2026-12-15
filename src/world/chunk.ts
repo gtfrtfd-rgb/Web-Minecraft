@@ -12,10 +12,11 @@ export class Chunk {
   readonly data: Uint16Array;
   generated: boolean;
 
-  constructor(cx: number, cz: number) {
+  constructor(cx: number, cz: number, data?: Uint16Array) {
     this.cx = cx;
     this.cz = cz;
-    this.data = new Uint16Array(CHUNK_SIZE * CHUNK_SIZE * WORLD_HEIGHT);
+    const cells = CHUNK_SIZE * CHUNK_SIZE * WORLD_HEIGHT;
+    this.data = data && data.length === cells ? data : new Uint16Array(cells);
     this.generated = false;
   }
 

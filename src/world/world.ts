@@ -2,6 +2,8 @@
 
 import { AIR, ID, isOpaque, isSolid } from './blocks.ts';
 import { CHUNK_SIZE, Chunk, WORLD_HEIGHT, chunkKey } from './chunk.ts';
+const CHUNK_CELLS = CHUNK_SIZE * CHUNK_SIZE * WORLD_HEIGHT;
+
 export interface Vec3 {
   x: number;
   y: number;
@@ -71,16 +73,35 @@ export class World {
     return this.chunks.get(chunkKey(cx, cz)) ?? null;
   }
 
+  private applyEdits(key: string, chunk: Chunk): void {
+    const edits = this.edits.get(key);
+    if (!edits) return;
+    for (const [index, id] of edits) chunk.data[index] = id;
+  }
+
   ensureChunk(cx: number, cz: number): Chunk {
     const key = chunkKey(cx, cz);
     const existing = this.chunks.get(key);
     if (existing) return existing;
     const chunk = new Chunk(cx, cz);
     this.terrain.generate(chunk);
-    const edits = this.edits.get(key);
-    if (edits) {
-      for (const [index, id] of edits) chunk.data[index] = id;
+    this.applyEdits(key, chunk);
+    chunk.generated = true;
+    this.chunks.set(key, chunk);
+    return chunk;
+  }
+
+  // Stores a chunk produced elsewhere (for example in a terrain worker) and
+  // replays saved edits on top of the generated data.
+  insertGeneratedChunk(cx: number, cz: number, data: Uint16Array): Chunk {
+    const key = chunkKey(cx, cz);
+    const existing = this.chunks.get(key);
+    if (existing) return existing;
+    if (data.length !== CHUNK_CELLS) {
+      throw new Error(`Chunk data has ${data.length} cells, expected ${CHUNK_CELLS}`);
     }
+    const chunk = new Chunk(cx, cz, data);
+    this.applyEdits(key, chunk);
     chunk.generated = true;
     this.chunks.set(key, chunk);
     return chunk;
@@ -90,46 +111,43 @@ export class World {
     this.chunks.delete(chunkKey(cx, cz));
   }
 
-  getBlock(x: number, y: number, z: number): number {
+  // Block coordinates are integers; shifts keep negative chunks correct.
+  getBlockFast(x: number, y: number, z: number): number {
     if (y < 0 || y >= WORLD_HEIGHT) return AIR;
-    const cx = Math.floor(x / CHUNK_SIZE);
-    const cz = Math.floor(z / CHUNK_SIZE);
-    const chunk = this.getChunk(cx, cz);
+    const chunk = this.chunks.get(`${x >> 4},${z >> 4}`);
     if (!chunk) return AIR;
-    const lx = ((x % CHUNK_SIZE) + CHUNK_SIZE) % CHUNK_SIZE;
-    const lz = ((z % CHUNK_SIZE) + CHUNK_SIZE) % CHUNK_SIZE;
-    return chunk.get(lx, y, lz);
+    return chunk.data[(y << 8) | ((z & 15) << 4) | (x & 15)];
   }
 
-  // Never generates a chunk; safe for meshing and physics.
-  getBlockFast(x: number, y: number, z: number): number {
-    return this.getBlock(x, y, z);
+  getBlock(x: number, y: number, z: number): number {
+    return this.getBlockFast(x, y, z);
   }
 
   setBlock(x: number, y: number, z: number, id: number): boolean {
     if (y < 1 || y >= WORLD_HEIGHT) return false;
-    const cx = Math.floor(x / CHUNK_SIZE);
-    const cz = Math.floor(z / CHUNK_SIZE);
-    const chunk = this.getChunk(cx, cz);
-    if (!chunk) return false;
-    const lx = ((x % CHUNK_SIZE) + CHUNK_SIZE) % CHUNK_SIZE;
-    const lz = ((z % CHUNK_SIZE) + CHUNK_SIZE) % CHUNK_SIZE;
-    chunk.set(lx, y, lz, id);
-
+    const cx = x >> 4;
+    const cz = z >> 4;
     const key = chunkKey(cx, cz);
+    const chunk = this.chunks.get(key);
+    if (!chunk) return false;
+    const lx = x & 15;
+    const lz = z & 15;
+    const index = (y << 8) | (lz << 4) | lx;
+    chunk.data[index] = id;
+
     let bucket = this.edits.get(key);
     if (!bucket) {
       bucket = new Map();
       this.edits.set(key, bucket);
     }
-    bucket.set((y << 8) | (lz << 4) | lx, id);
+    bucket.set(index, id);
     return true;
   }
 
   highestOpaqueY(x: number, z: number): number {
-    const cx = Math.floor(x / CHUNK_SIZE);
-    const cz = Math.floor(z / CHUNK_SIZE);
-    if (!this.hasChunk(cx, cz)) return WORLD_HEIGHT;
+    const cx = x >> 4;
+    const cz = z >> 4;
+    if (!this.chunks.has(chunkKey(cx, cz))) return WORLD_HEIGHT;
     for (let y = WORLD_HEIGHT - 1; y >= 0; y -= 1) {
       if (isOpaque(this.getBlockFast(x, y, z))) return y + 1;
     }
