@@ -29,6 +29,10 @@ npm run check        # typecheck + test
 
 Порядок перед сдачей: `npm run check`, затем `npm run build`.
 
+CI/CD живёт в `.github/workflows`: `ci.yml` гоняет typecheck, тесты и сборку на
+push/PR, `deploy.yml` после `npm run check` и сборки публикует сайт на GitHub
+Pages (`index.html`, `styles.css`, `dist/`, `assets/`).
+
 ## Структура
 
 ```

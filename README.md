@@ -2,6 +2,10 @@
 
 Небольшой воксельный «майнкрафт» на three.js r187, собранный на оригинальных ассетах из папки `assets/minecraft` (текстуры, blockstates, модели блоков, элементы интерфейса).
 
+[![CI](https://github.com/gtfrtfd-rgb/minecraft-js/actions/workflows/ci.yml/badge.svg)](https://github.com/gtfrtfd-rgb/minecraft-js/actions/workflows/ci.yml)
+
+Играть онлайн: [gtfrtfd-rgb.github.io/minecraft-js](https://gtfrtfd-rgb.github.io/minecraft-js/).
+
 ## Запуск
 
 ```bash
@@ -46,6 +50,11 @@ npm run check
 ```
 
 `typecheck` проверяет `src` и `tests` без эмита, `check` прогоняет проверку типов и все тесты.
+
+## CI/CD
+
+- `.github/workflows/ci.yml` — на каждый push в `main` и pull request: `npm ci`, проверка типов, тесты и сборка.
+- `.github/workflows/deploy.yml` — на push в `main` (и вручную через Actions): `npm run check`, сборка, упаковка `index.html`, `styles.css`, `dist/` и `assets/` в `_site` и публикация на GitHub Pages.
 
 ## Что внутри
 
