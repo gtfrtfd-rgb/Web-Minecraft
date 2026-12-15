@@ -41,7 +41,7 @@ src/world/blocks.ts       реестр блоков, ID, флаги (opaque/soli
 src/world/chunk.ts        Chunk, индексация y*256 + z*16 + x
 src/world/world.ts        чанки, правки блоков, spawn, экспорт сохранения
 src/world/terrain.ts      высоты, биомы, руды, деревья, растения
-src/world/save.ts         localStorage (ключ minecraft-js.save.v1)
+src/world/save.ts         IndexedDB (БД minecraft-js, store saves) + миграция старого ключа localStorage
 src/util/noise.ts         hash2i, mulberry32, noise2, fbm2, clamp, smoothstep
 src/player/player.ts      физика, коллизии AABB, плавание, полёт
 src/player/controls.ts    клавиатура, мышь, pointer lock
@@ -90,6 +90,9 @@ dist/                     сгенерированный JS + sourcemaps, рук
 - Фиктивные миры/террейны делаются структурно: `raycast` принимает
   `RaycastWorld` (только `getBlockFast`), `World` принимает `TerrainLike`
   (только `generate`). Не тяни в тест весь класс.
+- `save.ts` асинхронный (Promise); тесты сохранения используют dev-зависимость
+  `fake-indexeddb` через `import 'fake-indexeddb/auto'` и подменяют `localStorage`
+  для проверки миграции.
 - Новое поведение мира/генерации проверяй тестом на детерминизм и границы.
 
 ## Проверка в браузере
@@ -102,7 +105,7 @@ npm start
 - Отладка: `http://localhost:8080/?debug` — появляется `window.__mcjs`
   (`THREE, scene, camera, renderer, world, terrain, player, controls, hud, sky,
   chunkRenderer, mesher, atlas, repository, seed, markDirty, saveNow, ID, BLOCKS`).
-- Сохранение живёт в `localStorage` конкретного origin. Не проверяй правки на
+- Сохранение живёт в `IndexedDB` конкретного origin. Не проверяй правки на
   origin с пользовательским сохранением: используй `http://127.0.0.1:8080`,
   он считается отдельным origin от `localhost`.
 - «Новый мир» на стартовом экране чистит сохранение.
@@ -125,5 +128,7 @@ npm start
 - Не менять `index.html` обратно на `src/main.js`: браузер грузит `dist/main.js`.
 - Не править `dist/` вручную и не считать его источником истины.
 - Не добавлять зависимости в рантайм: всё, что нужно игре, — three.js с CDN.
-- Не ломать сохранение: формат `minecraft-js.save.v1` и поля
-  `seed/edits/player/hotbar/selected/time` должны читаться старыми сейвами.
+- Не ломать сохранение: формат `minecraft-js.save.v1`, поля
+  `seed/edits/player/hotbar/selected/time` и старый ключ `localStorage`
+  должны читаться и переноситься в `IndexedDB`. Записи в `main.ts`
+  сериализуются через `saveChain`, чтобы старый снимок не перезаписал новый.

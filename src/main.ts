@@ -19,6 +19,7 @@ import { raycast } from './player/raycast.ts';
 import type { RayHit } from './player/raycast.ts';
 import { Hud } from './ui/hud.ts';
 import { clearGame, loadGame, saveGame } from './world/save.ts';
+import type { SavedGame } from './world/save.ts';
 
 declare global {
   interface Window {
@@ -94,7 +95,7 @@ async function boot(): Promise<void> {
   );
   camera.rotation.order = 'YXZ';
 
-  const save = loadGame();
+  const save = await loadGame();
   const seed = Number.isFinite(save?.seed) ? (save!.seed as number) | 0 : (Math.random() * 0x7fffffff) | 0;
   const terrain = new Terrain(seed);
   const world = new World(seed, terrain, save?.edits ?? {});
@@ -195,9 +196,11 @@ async function boot(): Promise<void> {
   let fps = 0;
   let targetBlock: RayHit | null = null;
 
-  const saveNow = (): void => {
-    if (!ready) return;
-    saveGame({
+  let saveChain: Promise<void> = Promise.resolve();
+
+  const saveNow = (): Promise<void> => {
+    if (!ready) return saveChain;
+    const data: SavedGame = {
       version: 1,
       seed,
       edits: world.exportEdits(),
@@ -212,9 +215,18 @@ async function boot(): Promise<void> {
       hotbar: hud.hotbarIds,
       selected: hud.selected,
       time: sky.time,
-    });
+    };
     saveDirty = false;
     saveTimer = 0;
+    const run = saveChain.then(async () => {
+      const ok = await saveGame(data);
+      if (!ok) saveDirty = true;
+    });
+    saveChain = run.catch((error: unknown) => {
+      console.warn('Could not save world', error);
+      saveDirty = true;
+    });
+    return saveChain;
   };
   const scheduleSave = (): void => {
     saveDirty = true;
@@ -361,8 +373,12 @@ async function boot(): Promise<void> {
       }, 800);
     },
     onReset: () => {
-      clearGame();
-      window.location.reload();
+      ready = false;
+      void (async () => {
+        await saveChain;
+        await clearGame();
+        window.location.reload();
+      })();
     },
     onSelectBlock: (id) => {
       hud.setSlotBlock(hud.selected, id);
@@ -408,7 +424,13 @@ async function boot(): Promise<void> {
     camera.updateProjectionMatrix();
     renderer.setSize(window.innerWidth, window.innerHeight);
   });
-  window.addEventListener('beforeunload', saveNow);
+  const saveOnHide = (): void => {
+    if (ready) void saveNow();
+  };
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') saveOnHide();
+  });
+  window.addEventListener('pagehide', saveOnHide);
 
   const direction = new THREE.Vector3();
   let last = performance.now();
