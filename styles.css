@@ -399,6 +399,30 @@ body.touch-mode .overlay-controls.touch-only {
   text-align: right;
 }
 
+#fullscreen-button {
+  display: block;
+  margin: 10px auto 0;
+  min-width: 220px;
+  padding: 9px 22px;
+  font: inherit;
+  font-size: 13px;
+  letter-spacing: 0.6px;
+  color: #e6eef8;
+  background: rgba(255, 255, 255, 0.08);
+  border: 2px solid rgba(255, 255, 255, 0.2);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  cursor: pointer;
+}
+
+#fullscreen-button:hover {
+  background: rgba(140, 190, 255, 0.18);
+  border-color: rgba(170, 215, 255, 0.55);
+}
+
+#fullscreen-button:active {
+  transform: translateY(1px);
+}
+
 #reset-button {
   margin-top: 16px;
   padding: 8px 18px;
@@ -594,6 +618,12 @@ body.touch-mode #hud {
 #touch-sprint {
   top: calc(66px + env(safe-area-inset-top));
   right: calc(84px + env(safe-area-inset-right));
+  width: 64px;
+}
+
+#touch-fullscreen {
+  top: calc(66px + env(safe-area-inset-top));
+  right: calc(156px + env(safe-area-inset-right));
   width: 64px;
 }
 

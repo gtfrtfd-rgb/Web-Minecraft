@@ -1,6 +1,7 @@
 // Sky dome, sun, moon, stars and clouds with a simple day cycle.
 
 import * as THREE from 'three';
+import { fogRange } from '../game/config.ts';
 
 const TEX = 'assets/minecraft/textures/environment/';
 
@@ -125,7 +126,8 @@ export class SkySystem {
     this.dome.renderOrder = -100;
     scene.add(this.dome);
 
-    this.fog = new THREE.Fog(DAY_BOTTOM.clone(), 64, renderDistanceChunks * 16 - 6);
+    const range = fogRange(renderDistanceChunks);
+    this.fog = new THREE.Fog(DAY_BOTTOM.clone(), range.near, range.far);
     scene.fog = this.fog;
 
     this.stars = null;
@@ -229,8 +231,9 @@ export class SkySystem {
     (this.skyMaterial.uniforms.bottomColor.value as THREE.Color).copy(bottom);
 
     this.fog.color.copy(this.underwater ? UNDERWATER : bottom);
-    this.fog.near = this.underwater ? 1 : 64;
-    this.fog.far = this.underwater ? 26 : this.renderDistanceChunks * 16 - 6;
+    const range = fogRange(this.renderDistanceChunks);
+    this.fog.near = this.underwater ? 1 : range.near;
+    this.fog.far = this.underwater ? 26 : range.far;
 
     this.dome.position.copy(camera.position);
     this.group.position.copy(camera.position);

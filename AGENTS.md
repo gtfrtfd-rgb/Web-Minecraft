@@ -22,7 +22,7 @@
 npm install          # один раз: типы и компилятор
 npm run build        # tsc -> dist/ (то, что грузит браузер)
 npm start            # build + статический сервер на http://localhost:8080
-npm test             # 86 автотестов, node --test по tests/**/*.test.ts
+npm test             # 87 автотестов, node --test по tests/**/*.test.ts
 npm run typecheck    # tsc --noEmit по src + tests
 npm run check        # typecheck + test
 ```
@@ -66,6 +66,7 @@ src/render/mesher.ts      обёртка three.js: снимок чанка с с
 src/render/chunkRenderer.ts материалы, грязные чанки, воркеры/запасная сборка
 src/render/sky.ts         небо, солнце, луна, звёзды, облака, цикл дня
 src/ui/hud.ts             хотбар, пикер блоков, оверлей, отладка, иконки
+src/ui/fullscreen.ts      полноэкранный режим (Fullscreen API + webkit-фолбэк)
 tests/*.test.ts           node:test, импортируют src напрямую через .ts
 dist/                     сгенерированный JS + sourcemaps, руками не править
 ```
@@ -104,7 +105,7 @@ dist/                     сгенерированный JS + sourcemaps, рук
 
 ## Тесты
 
-- `npm test` должен давать 86/86.
+- `npm test` должен давать 87/87.
 - Тесты импортируют `../src/...( .ts )` и используют `node:assert/strict`.
 - Фиктивные миры/террейны делаются структурно: `raycast` принимает
   `RaycastWorld` (только `getBlockFast`), `World` принимает `TerrainLike`

@@ -109,6 +109,7 @@ interface HudCallbacks {
   onSelectBlock?: (id: number) => void;
   onPickerClose?: () => void;
   onHotbarSlot?: (index: number) => void;
+  onToggleFullscreen?: () => void;
 }
 
 interface HotbarSlot {
@@ -222,6 +223,7 @@ export class Hud {
   readonly resetButton: HTMLButtonElement;
   readonly loadingTitle: HTMLElement;
   readonly pickerClose: HTMLButtonElement;
+  readonly fullscreenButton: HTMLButtonElement;
 
   readonly slots: HotbarSlot[];
   icons: Map<number, BlockIcon>;
@@ -235,6 +237,7 @@ export class Hud {
   onReset: (() => void) | null = null;
   onPickerClose: (() => void) | null = null;
   onHotbarSlot: ((index: number) => void) | null = null;
+  onToggleFullscreen: (() => void) | null = null;
 
   constructor() {
     this.root = requireElement('hud');
@@ -256,6 +259,7 @@ export class Hud {
     this.resetButton = requireElement<HTMLButtonElement>('reset-button');
     this.loadingTitle = requireElement('overlay-title');
     this.pickerClose = requireElement<HTMLButtonElement>('picker-close');
+    this.fullscreenButton = requireElement<HTMLButtonElement>('fullscreen-button');
 
     this.slots = [];
     this.icons = new Map();
@@ -266,6 +270,7 @@ export class Hud {
     this.toastTimer = 0;
     this.onSelectBlock = null;
     this.onHotbarSlot = null;
+    this.onToggleFullscreen = null;
   }
 
   init(
@@ -300,6 +305,10 @@ export class Hud {
       event.stopPropagation();
       this.onPickerClose?.();
     });
+    this.fullscreenButton.addEventListener('click', (event) => {
+      event.stopPropagation();
+      this.onToggleFullscreen?.();
+    });
     this.resetButton.addEventListener('click', () => {
       if (window.confirm('Удалить сохранение и начать новый мир?')) this.onReset?.();
     });
@@ -314,6 +323,11 @@ export class Hud {
     this.onSelectBlock = callbacks.onSelectBlock ?? null;
     this.onPickerClose = callbacks.onPickerClose ?? null;
     this.onHotbarSlot = callbacks.onHotbarSlot ?? null;
+    this.onToggleFullscreen = callbacks.onToggleFullscreen ?? null;
+  }
+
+  setFullscreen(active: boolean): void {
+    this.fullscreenButton.textContent = active ? 'Выйти из полного экрана' : 'Во весь экран';
   }
 
   setHotbar(ids: number[], selected = this.selected): void {
@@ -400,6 +414,7 @@ export class Hud {
     this.progress.classList.remove('hidden');
     this.progressBar.style.width = `${Math.round(progress * 100)}%`;
     this.playButton.classList.add('hidden');
+    this.fullscreenButton.classList.add('hidden');
     this.controlsList.classList.add('hidden');
     this.controlsListTouch.classList.add('hidden');
     this.resetButton.classList.add('hidden');
@@ -414,6 +429,8 @@ export class Hud {
     this.progress.classList.add('hidden');
     this.playButton.classList.remove('hidden');
     this.playButton.textContent = paused ? 'Продолжить' : 'Играть';
+    this.playButton.classList.remove('hidden');
+    this.fullscreenButton.classList.remove('hidden');
     this.controlsList.classList.remove('hidden');
     this.controlsListTouch.classList.remove('hidden');
     this.resetButton.classList.remove('hidden');

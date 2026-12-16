@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { BLOCK_BY_ID, ID } from '../src/world/blocks.ts';
-import { DEFAULT_HOTBAR, findSpawnArea, normalizeHotbar } from '../src/game/config.ts';
+import { DEFAULT_HOTBAR, findSpawnArea, fogRange, normalizeHotbar } from '../src/game/config.ts';
 import { SEA_LEVEL, Terrain } from '../src/world/terrain.ts';
 
 test('normalizeHotbar fills gaps, replaces unknown ids and clamps selection', () => {
@@ -33,4 +33,19 @@ test('findSpawnArea is deterministic and lands above sea level', () => {
   assert.ok(h > SEA_LEVEL + 2);
   const biome = terrain.biomeAt(first.x, first.z, h);
   assert.ok(biome === 'plains' || biome === 'forest');
+});
+
+test('fog range always has near before far, including short mobile radii', () => {
+  for (const radius of [2, 3, 4, 5, 6, 8]) {
+    const { near, far } = fogRange(radius);
+    assert.ok(far > 0);
+    assert.ok(near > 0);
+    assert.ok(near < far, `radius ${radius}: near ${near} must be below far ${far}`);
+  }
+  const mobile = fogRange(4);
+  assert.equal(mobile.far, 58);
+  assert.equal(mobile.near, 32);
+  const desktop = fogRange(6);
+  assert.equal(desktop.far, 90);
+  assert.equal(desktop.near, 64);
 });

@@ -22,6 +22,7 @@ export function stickVector(dx: number, dy: number, radius = STICK_RADIUS): Stic
 
 export interface TouchCallbacks {
   onPause?: () => void;
+  onToggleFullscreen?: () => void;
 }
 
 export class TouchControls {
@@ -88,6 +89,7 @@ export class TouchControls {
 
     const pause = button('II', 'touch-pause', 'touch-small touch-corner');
     const picker = button('Блоки', 'touch-picker', 'touch-small touch-picker');
+    const fullscreen = button('Экран', 'touch-fullscreen', 'touch-small touch-fullscreen');
     const fly = button('Полёт', 'touch-fly', 'touch-small touch-fly');
     const sprint = button('Бег', 'touch-sprint', 'touch-small touch-sprint');
     const jump = button('↑', 'touch-jump', 'touch-jump');
@@ -142,6 +144,7 @@ export class TouchControls {
 
     bindTap(pause, () => callbacks.onPause?.());
     bindTap(picker, () => controls.callbacks.onTogglePicker?.());
+    bindTap(fullscreen, () => callbacks.onToggleFullscreen?.());
     bindTap(fly, () => controls.callbacks.onToggleFly?.());
     bindTap(sprint, () => {
       this.sprint = !this.sprint;
@@ -238,6 +241,13 @@ export class TouchControls {
     set('KeyS', diagonal && v.y > DEAD_ZONE);
     set('KeyD', diagonal && v.x > DEAD_ZONE);
     set('KeyA', diagonal && -v.x > DEAD_ZONE);
+  }
+
+  setFullscreen(active: boolean): void {
+    const el = this.root.querySelector<HTMLButtonElement>('#touch-fullscreen');
+    if (!el) return;
+    el.textContent = active ? 'Выйти' : 'Экран';
+    el.classList.toggle('active', active);
   }
 
   setVisible(visible: boolean): void {

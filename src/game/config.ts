@@ -30,6 +30,14 @@ export function normalizeHotbar(
   return { ids, selected };
 }
 
+// Fog span scales with render distance so small mobile radii never end up
+// with near >= far (which turns every chunk into fog color).
+export function fogRange(renderDistanceChunks: number): { near: number; far: number } {
+  const far = Math.max(24, renderDistanceChunks * 16 - 6);
+  const near = Math.max(4, Math.min(64, far - 26));
+  return { near, far };
+}
+
 // Prefer open plains for a fresh world, then forest, instead of a random desert.
 export function findSpawnArea(terrain: Terrain): { x: number; z: number } {
   let forest: { x: number; z: number } | null = null;

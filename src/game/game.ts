@@ -17,6 +17,7 @@ import { Controls } from '../player/controls.ts';
 import { TouchControls } from '../player/touch.ts';
 import { EYE_HEIGHT } from '../player/constants.ts';
 import { Hud } from '../ui/hud.ts';
+import { isFullscreen, onFullscreenChange, toggleFullscreen } from '../ui/fullscreen.ts';
 import { clearGame, loadGame, saveGame } from '../world/save.ts';
 import type { SavedGame } from '../world/save.ts';
 import { GameWorkers } from '../workers/gameWorkers.ts';
@@ -207,6 +208,10 @@ export async function startGame(hud: Hud): Promise<void> {
       onSave: () => saveController.markDirty(),
     });
 
+    const toggleFullscreenMode = (): void => {
+      void toggleFullscreen(document.documentElement);
+    };
+
     let touchControls: TouchControls | null = null;
     const openPicker = (): void => {
       pickerOpen = true;
@@ -277,6 +282,7 @@ export async function startGame(hud: Hud): Promise<void> {
     if (isTouch) {
       touchControls = new TouchControls(controls, {
         onPause: () => { controls.stopTouch(); },
+        onToggleFullscreen: toggleFullscreenMode,
       });
     }
 
@@ -311,6 +317,7 @@ export async function startGame(hud: Hud): Promise<void> {
         if (!controls.locked) return;
         hud.setSelected(index);
       },
+      onToggleFullscreen: toggleFullscreenMode,
     });
 
     const streamer = new ChunkStreamer({
@@ -334,6 +341,14 @@ export async function startGame(hud: Hud): Promise<void> {
     window.addEventListener('resize', onResize);
     window.addEventListener('orientationchange', () => window.setTimeout(onResize, 120));
     window.visualViewport?.addEventListener('resize', onResize);
+    const syncFullscreen = (): void => {
+      const active = isFullscreen();
+      hud.setFullscreen(active);
+      touchControls?.setFullscreen(active);
+      onResize();
+    };
+    onFullscreenChange(syncFullscreen);
+    window.setTimeout(syncFullscreen, 0);
     const saveOnHide = (): void => {
       if (ready) void saveNow();
     };
