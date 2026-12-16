@@ -115,6 +115,7 @@ interface HudCallbacks {
   onHotbarSlot?: (index: number) => void;
   onToggleFullscreen?: () => void;
   onSettingsChange?: (settings: GameSettings) => void;
+  onExitToMenu?: () => void;
 }
 
 interface HotbarSlot {
@@ -230,6 +231,11 @@ export class Hud {
   readonly pickerClose: HTMLButtonElement;
   readonly fullscreenButton: HTMLButtonElement;
   readonly menuCard: HTMLElement;
+  readonly pauseCard: HTMLElement;
+  readonly resumeButton: HTMLButtonElement;
+  readonly pauseSettingsButton: HTMLButtonElement;
+  readonly pauseFullscreenButton: HTMLButtonElement;
+  readonly exitMenuButton: HTMLButtonElement;
   readonly settingsButton: HTMLButtonElement;
   readonly settingsPanel: HTMLElement;
   readonly settingsBack: HTMLButtonElement;
@@ -256,6 +262,9 @@ export class Hud {
   onHotbarSlot: ((index: number) => void) | null = null;
   onToggleFullscreen: (() => void) | null = null;
   onSettingsChange: ((settings: GameSettings) => void) | null = null;
+  onExitToMenu: (() => void) | null = null;
+  defaultSettings: GameSettings;
+  settingsReturn: 'menu' | 'pause';
 
   constructor() {
     this.root = requireElement('hud');
@@ -279,6 +288,11 @@ export class Hud {
     this.pickerClose = requireElement<HTMLButtonElement>('picker-close');
     this.fullscreenButton = requireElement<HTMLButtonElement>('fullscreen-button');
     this.menuCard = requireElement('overlay-menu-card');
+    this.pauseCard = requireElement('overlay-pause-card');
+    this.resumeButton = requireElement<HTMLButtonElement>('resume-button');
+    this.pauseSettingsButton = requireElement<HTMLButtonElement>('pause-settings-button');
+    this.pauseFullscreenButton = requireElement<HTMLButtonElement>('pause-fullscreen-button');
+    this.exitMenuButton = requireElement<HTMLButtonElement>('exit-menu-button');
     this.settingsButton = requireElement<HTMLButtonElement>('settings-button');
     this.settingsPanel = requireElement('settings-panel');
     this.settingsBack = requireElement<HTMLButtonElement>('settings-back');
@@ -302,6 +316,9 @@ export class Hud {
     this.onHotbarSlot = null;
     this.onToggleFullscreen = null;
     this.onSettingsChange = null;
+    this.onExitToMenu = null;
+    this.defaultSettings = { ...DEFAULT_SETTINGS };
+    this.settingsReturn = 'menu';
   }
 
   init(
@@ -343,8 +360,15 @@ export class Hud {
     this.resetButton.addEventListener('click', () => {
       if (window.confirm('Удалить сохранение и начать новый мир?')) this.onReset?.();
     });
-    this.settingsButton.addEventListener('click', () => this.showSettings(true));
-    this.settingsBack.addEventListener('click', () => this.showSettings(false));
+    this.settingsButton.addEventListener('click', () => this.openSettings('menu'));
+    this.pauseSettingsButton.addEventListener('click', () => this.openSettings('pause'));
+    this.settingsBack.addEventListener('click', () => this.closeSettings());
+    this.resumeButton.addEventListener('click', () => this.onPlay?.());
+    this.pauseFullscreenButton.addEventListener('click', (event) => {
+      event.stopPropagation();
+      this.onToggleFullscreen?.();
+    });
+    this.exitMenuButton.addEventListener('click', () => this.onExitToMenu?.());
     const emitSettings = (): void => {
       this.updateSettingsOutputs();
       this.onSettingsChange?.(this.readSettings());
@@ -354,8 +378,8 @@ export class Hud {
     }
     this.settingInvertY.addEventListener('change', emitSettings);
     this.settingsReset.addEventListener('click', () => {
-      this.applySettings(DEFAULT_SETTINGS);
-      this.onSettingsChange?.({ ...DEFAULT_SETTINGS });
+      this.applySettings(this.defaultSettings);
+      this.onSettingsChange?.({ ...this.defaultSettings });
     });
     this.picker.addEventListener('click', (event) => {
       if (event.target === this.picker) this.onPickerClose?.();
@@ -370,6 +394,11 @@ export class Hud {
     this.onHotbarSlot = callbacks.onHotbarSlot ?? null;
     this.onToggleFullscreen = callbacks.onToggleFullscreen ?? null;
     this.onSettingsChange = callbacks.onSettingsChange ?? null;
+    this.onExitToMenu = callbacks.onExitToMenu ?? null;
+  }
+
+  setDefaultSettings(settings: GameSettings): void {
+    this.defaultSettings = { ...settings };
   }
 
   applySettings(settings: GameSettings): void {
@@ -395,9 +424,17 @@ export class Hud {
     });
   }
 
-  showSettings(visible: boolean): void {
-    this.settingsPanel.classList.toggle('hidden', !visible);
-    this.menuCard.classList.toggle('hidden', visible);
+  openSettings(from: 'menu' | 'pause'): void {
+    this.settingsReturn = from;
+    this.menuCard.classList.add('hidden');
+    this.pauseCard.classList.add('hidden');
+    this.settingsPanel.classList.remove('hidden');
+  }
+
+  closeSettings(): void {
+    this.settingsPanel.classList.add('hidden');
+    if (this.settingsReturn === 'pause') this.pauseCard.classList.remove('hidden');
+    else this.menuCard.classList.remove('hidden');
   }
 
   isSettingsOpen(): boolean {
@@ -405,7 +442,9 @@ export class Hud {
   }
 
   setFullscreen(active: boolean): void {
-    this.fullscreenButton.textContent = active ? 'Выйти из полного экрана' : 'Во весь экран';
+    const label = active ? 'Выйти из полного экрана' : 'Во весь экран';
+    this.fullscreenButton.textContent = label;
+    this.pauseFullscreenButton.textContent = label;
   }
 
   setHotbar(ids: number[], selected = this.selected): void {
@@ -498,30 +537,36 @@ export class Hud {
     this.controlsListTouch.classList.add('hidden');
     this.resetButton.classList.add('hidden');
     this.settingsPanel.classList.add('hidden');
+    this.pauseCard.classList.add('hidden');
     this.menuCard.classList.remove('hidden');
   }
 
   showStart(paused: boolean): void {
     this.overlay.classList.remove('hidden');
-    this.loadingTitle.textContent = paused ? 'Пауза' : 'Minecraft JS';
-    this.overlayStatus.textContent = paused
-      ? 'Мир сохранён. Продолжим?'
-      : 'Выживи, построй, накопай.';
     this.progress.classList.add('hidden');
+    this.settingsPanel.classList.add('hidden');
+    if (paused) {
+      this.menuCard.classList.add('hidden');
+      this.pauseCard.classList.remove('hidden');
+      return;
+    }
+    this.pauseCard.classList.add('hidden');
+    this.menuCard.classList.remove('hidden');
+    this.loadingTitle.textContent = 'Minecraft JS';
+    this.overlayStatus.textContent = 'Выживи, построй, накопай.';
     this.playButton.classList.remove('hidden');
-    this.playButton.textContent = paused ? 'Продолжить' : 'Играть';
+    this.playButton.textContent = 'Играть';
     this.fullscreenButton.classList.remove('hidden');
     this.settingsButton.classList.remove('hidden');
     this.controlsList.classList.remove('hidden');
     this.controlsListTouch.classList.remove('hidden');
     this.resetButton.classList.remove('hidden');
-    this.settingsPanel.classList.add('hidden');
-    this.menuCard.classList.remove('hidden');
   }
 
   hideOverlay(): void {
     this.overlay.classList.add('hidden');
     this.settingsPanel.classList.add('hidden');
+    this.pauseCard.classList.add('hidden');
     this.menuCard.classList.remove('hidden');
   }
 

@@ -25,7 +25,7 @@ import {
   SAVE_INTERVAL, findSpawnArea, normalizeHotbar,
 } from './config.ts';
 import {
-  DEFAULT_SETTINGS, loadSettings, saveSettings,
+  DEFAULT_SETTINGS, TOUCH_DEFAULT_SETTINGS, loadSettings, saveSettings,
 } from './settings.ts';
 import type { GameSettings } from './settings.ts';
 import { SaveController } from './saveController.ts';
@@ -57,9 +57,7 @@ export async function startGame(hud: Hud): Promise<void> {
   const isTouch = new URLSearchParams(window.location.search).has('touch')
     || Controls.isTouchDevice();
   document.body.classList.toggle('touch-mode', isTouch);
-  const defaultSettings = isTouch
-    ? { ...DEFAULT_SETTINGS, renderDistance: 4 }
-    : DEFAULT_SETTINGS;
+  const defaultSettings = isTouch ? TOUCH_DEFAULT_SETTINGS : DEFAULT_SETTINGS;
   let settings = loadSettings(defaultSettings);
   const renderRadius = settings.renderDistance;
 
@@ -153,6 +151,7 @@ export async function startGame(hud: Hud): Promise<void> {
     const hotbar = normalizeHotbar(savedGame?.hotbar, savedGame?.selected);
     hud.init(atlas, BLOCKS as Block[], repository.icons, hotbar.ids);
     hud.setSelected(hotbar.selected);
+    hud.setDefaultSettings(defaultSettings);
     hud.applySettings(settings);
 
     const highlight = new THREE.LineSegments(
@@ -351,6 +350,10 @@ export async function startGame(hud: Hud): Promise<void> {
       },
       onToggleFullscreen: toggleFullscreenMode,
       onSettingsChange: applySettings,
+      onExitToMenu: () => {
+        hud.showStart(false);
+        void saveNow();
+      },
     });
 
     const onResize = (): void => {

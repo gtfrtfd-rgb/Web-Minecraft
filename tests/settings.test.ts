@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  DEFAULT_SETTINGS, loadSettings, normalizeSettings, saveSettings,
+  DEFAULT_SETTINGS, TOUCH_DEFAULT_SETTINGS, loadSettings, normalizeSettings, saveSettings,
 } from '../src/game/settings.ts';
 
 test('settings normalize clamps ranges and falls back on junk', () => {
@@ -29,6 +29,16 @@ test('settings normalize clamps ranges and falls back on junk', () => {
     renderDistance: 8,
     invertY: true,
   });
+});
+
+test('touch defaults use higher look sensitivity and shorter view distance', () => {
+  assert.ok(TOUCH_DEFAULT_SETTINGS.sensitivity > DEFAULT_SETTINGS.sensitivity);
+  assert.equal(TOUCH_DEFAULT_SETTINGS.sensitivity, 1.6);
+  assert.equal(TOUCH_DEFAULT_SETTINGS.renderDistance, 4);
+  assert.deepEqual(
+    loadSettings(TOUCH_DEFAULT_SETTINGS),
+    TOUCH_DEFAULT_SETTINGS,
+  );
 });
 
 test('settings load and save round-trip through storage', () => {

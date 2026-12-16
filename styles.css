@@ -457,6 +457,30 @@ body.touch-mode .overlay-controls.touch-only {
   text-align: right;
 }
 
+.pause-card {
+  width: min(420px, 92vw);
+  padding: 30px 30px 22px;
+}
+
+.pause-card h1 {
+  margin: 0 0 4px;
+  font-size: 28px;
+  letter-spacing: 3px;
+  font-weight: 600;
+  color: #f7f7f7;
+  text-shadow: 2px 2px 0 #000;
+}
+
+.pause-status {
+  margin: 6px 0 20px;
+  font-size: 13px;
+  color: #b9c6d6;
+}
+
+.pause-card .overlay-menu {
+  margin-bottom: 4px;
+}
+
 .settings-card {
   width: min(560px, 94vw);
   text-align: left;

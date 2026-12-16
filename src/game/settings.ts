@@ -14,6 +14,14 @@ export const DEFAULT_SETTINGS: GameSettings = {
   invertY: false,
 };
 
+// Touch look covers more screen per swipe, so phones start more sensitive and
+// with a shorter default view distance.
+export const TOUCH_DEFAULT_SETTINGS: GameSettings = {
+  ...DEFAULT_SETTINGS,
+  sensitivity: 1.6,
+  renderDistance: 4,
+};
+
 export const SETTINGS_KEY = 'minecraft-js.settings.v1';
 
 export const SENSITIVITY_MIN = 0.4;
