@@ -149,3 +149,33 @@ export const isSolid = (id: number): boolean => SOLID[id] === 1;
 export const isLiquid = (id: number): boolean => LIQUID[id] === 1;
 export const isAir = (id: number): boolean => id === AIR;
 export const lightEmission = (id: number): number => EMISSION[id] ?? 0;
+
+export interface BlockCollisionBox {
+  minX: number;
+  minY: number;
+  minZ: number;
+  maxX: number;
+  maxY: number;
+  maxZ: number;
+}
+
+const FULL_BLOCK_BOX: BlockCollisionBox = {
+  minX: 0, minY: 0, minZ: 0, maxX: 1, maxY: 1, maxZ: 1,
+};
+const BOTTOM_SLAB_BOX: BlockCollisionBox = {
+  minX: 0, minY: 0, minZ: 0, maxX: 1, maxY: 0.5, maxZ: 1,
+};
+const TOP_SLAB_BOX: BlockCollisionBox = {
+  minX: 0, minY: 0.5, minZ: 0, maxX: 1, maxY: 1, maxZ: 1,
+};
+
+// Collision shape in block-local coordinates. Slabs occupy half a block;
+// everything else that is solid uses the full cube.
+export function collisionBox(id: number): BlockCollisionBox | null {
+  if (!isSolid(id)) return null;
+  const block = BLOCK_BY_ID[id];
+  if (block && block.name.endsWith('_slab')) {
+    return block.state.type === 'top' ? TOP_SLAB_BOX : BOTTOM_SLAB_BOX;
+  }
+  return FULL_BLOCK_BOX;
+}

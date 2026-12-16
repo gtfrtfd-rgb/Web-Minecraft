@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 
 import {
   AIR, BLOCK_BY_ID, BLOCK_COUNT, BLOCKS, BY_NAME, ID,
-  isAir, isLiquid, isOpaque, isSolid,
+  collisionBox, isAir, isLiquid, isOpaque, isSolid,
 } from '../src/world/blocks.ts';
 
 test('block ids are unique and start at one', () => {
@@ -71,4 +71,21 @@ test('fast flag lookups agree with block data', () => {
   assert.equal(isSolid(ID.torch), false);
   assert.equal(isLiquid(ID.water), true);
   assert.equal(isLiquid(ID.stone), false);
+});
+
+test('wooden slab collision box is half height, other solids stay full cubes', () => {
+  const slab = collisionBox(ID.oak_slab);
+  assert.ok(slab);
+  assert.equal(slab.minY, 0);
+  assert.equal(slab.maxY, 0.5);
+  assert.equal(slab.maxX, 1);
+  assert.equal(slab.maxZ, 1);
+
+  const stone = collisionBox(ID.stone);
+  assert.ok(stone);
+  assert.equal(stone.minY, 0);
+  assert.equal(stone.maxY, 1);
+
+  assert.equal(collisionBox(ID.torch), null);
+  assert.equal(collisionBox(AIR), null);
 });

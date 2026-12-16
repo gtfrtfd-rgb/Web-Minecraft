@@ -94,6 +94,7 @@ export class TouchControls {
     const fly = button('Полёт', 'touch-fly', 'touch-small touch-fly');
     const sprint = button('Бег', 'touch-sprint', 'touch-small touch-sprint');
     const jump = button('↑', 'touch-jump', 'touch-jump');
+    const down = button('↓', 'touch-down', 'touch-down');
     const place = button('Ставить', 'touch-place', 'touch-place');
     const breakBtn = button('Копать', 'touch-break', 'touch-break');
 
@@ -142,6 +143,7 @@ export class TouchControls {
     bindHold(breakBtn, () => controls.pressBreak(), () => controls.releaseBreak());
     bindHold(place, () => controls.pressPlace(), () => controls.releasePlace());
     bindHold(jump, () => controls.keys.add('Space'), () => controls.keys.delete('Space'));
+    bindHold(down, () => controls.keys.add('ShiftLeft'), () => controls.keys.delete('ShiftLeft'));
 
     bindTap(pause, () => callbacks.onPause?.());
     bindTap(picker, () => controls.callbacks.onTogglePicker?.());
@@ -154,8 +156,8 @@ export class TouchControls {
     bindTap(sprint, () => {
       this.sprint = !this.sprint;
       sprint.classList.toggle('active', this.sprint);
-      if (this.sprint) controls.keys.add('ShiftLeft');
-      else controls.keys.delete('ShiftLeft');
+      if (this.sprint) controls.keys.add('ControlLeft');
+      else controls.keys.delete('ControlLeft');
     });
 
     this.bindLook();
@@ -267,13 +269,14 @@ export class TouchControls {
       this.controls.releaseBreak();
       this.controls.releasePlace();
       this.controls.keys.delete('Space');
+      this.controls.keys.delete('ShiftLeft');
       this.controls.keys.delete('KeyW');
       this.controls.keys.delete('KeyA');
       this.controls.keys.delete('KeyS');
       this.controls.keys.delete('KeyD');
       if (this.sprint) {
         this.sprint = false;
-        this.controls.keys.delete('ShiftLeft');
+        this.controls.keys.delete('ControlLeft');
         this.root.querySelector('#touch-sprint')?.classList.remove('active');
       }
     }

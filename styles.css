@@ -794,6 +794,15 @@ body.touch-mode #hud {
   font-size: 22px;
 }
 
+#touch-down {
+  right: calc(170px + env(safe-area-inset-right));
+  bottom: calc(102px + env(safe-area-inset-bottom));
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  font-size: 22px;
+}
+
 @media (orientation: portrait) and (max-width: 720px) {
   body.touch-mode #hotbar {
     bottom: 176px;
@@ -832,6 +841,12 @@ body.touch-mode #hud {
 
   #touch-jump {
     right: calc(88px + env(safe-area-inset-right));
+    width: 58px;
+    height: 58px;
+  }
+
+  #touch-down {
+    right: calc(152px + env(safe-area-inset-right));
     width: 58px;
     height: 58px;
   }

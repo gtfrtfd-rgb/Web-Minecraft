@@ -1,7 +1,7 @@
 // First-person player: movement, gravity, swimming, flying and AABB collision.
 
 import * as THREE from 'three';
-import { isLiquid, isSolid } from '../world/blocks.ts';
+import { collisionBox, isLiquid } from '../world/blocks.ts';
 import { EYE_HEIGHT, PLAYER_HEIGHT, PLAYER_WIDTH } from './constants.ts';
 import type { Vec3 } from '../world/world.ts';
 import type { World } from '../world/world.ts';
@@ -83,7 +83,8 @@ export class Player {
     const strafeInput = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0)
       - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0);
     const jump = keys.has('Space');
-    const shift = keys.has('ShiftLeft') || keys.has('ShiftRight');
+    const descend = keys.has('ShiftLeft') || keys.has('ShiftRight');
+    const sprint = keys.has('ControlLeft') || keys.has('ControlRight');
 
     this.inWater = isLiquid(this.world.getBlockFast(
       Math.floor(this.position.x),
@@ -91,7 +92,7 @@ export class Player {
       Math.floor(this.position.z),
     ));
 
-    this.sprinting = !this.flying && shift && (forwardInput !== 0 || strafeInput !== 0);
+    this.sprinting = !this.flying && sprint && (forwardInput !== 0 || strafeInput !== 0);
     let speed = this.flying ? FLY_SPEED : this.sprinting ? SPRINT_SPEED : WALK_SPEED;
     if (this.inWater && !this.flying) speed = SWIM_SPEED;
 
@@ -115,7 +116,7 @@ export class Player {
     const canJump = this.onGround || this.coyote > 0;
 
     if (this.flying) {
-      const vertical = (jump ? 1 : 0) - (shift ? 1 : 0);
+      const vertical = (jump ? 1 : 0) - (descend ? 1 : 0);
       this.velocity.y += (vertical * FLY_SPEED - this.velocity.y) * Math.min(1, 12 * dt);
     } else if (this.inWater) {
       this.velocity.y -= 6 * dt;
@@ -171,20 +172,27 @@ export class Player {
     for (let y = minY; y <= maxY; y += 1) {
       for (let z = minZ; z <= maxZ; z += 1) {
         for (let x = minX; x <= maxX; x += 1) {
-          if (!isSolid(this.world.getBlockFast(x, y, z))) continue;
-          if (box.maxX <= x || box.minX >= x + 1) continue;
-          if (box.maxY <= y || box.minY >= y + 1) continue;
-          if (box.maxZ <= z || box.minZ >= z + 1) continue;
+          const shape = collisionBox(this.world.getBlockFast(x, y, z));
+          if (!shape) continue;
+          const blockMinX = x + shape.minX;
+          const blockMaxX = x + shape.maxX;
+          const blockMinY = y + shape.minY;
+          const blockMaxY = y + shape.maxY;
+          const blockMinZ = z + shape.minZ;
+          const blockMaxZ = z + shape.maxZ;
+          if (box.maxX <= blockMinX || box.minX >= blockMaxX) continue;
+          if (box.maxY <= blockMinY || box.minY >= blockMaxY) continue;
+          if (box.maxZ <= blockMinZ || box.minZ >= blockMaxZ) continue;
           if (axis === 'x') {
-            if (delta > 0) boundary = boundary === null ? x : Math.min(boundary, x);
-            else boundary = boundary === null ? x + 1 : Math.max(boundary, x + 1);
+            if (delta > 0) boundary = boundary === null ? blockMinX : Math.min(boundary, blockMinX);
+            else boundary = boundary === null ? blockMaxX : Math.max(boundary, blockMaxX);
           } else if (axis === 'y') {
-            if (delta > 0) boundary = boundary === null ? y : Math.min(boundary, y);
-            else boundary = boundary === null ? y + 1 : Math.max(boundary, y + 1);
+            if (delta > 0) boundary = boundary === null ? blockMinY : Math.min(boundary, blockMinY);
+            else boundary = boundary === null ? blockMaxY : Math.max(boundary, blockMaxY);
           } else if (delta > 0) {
-            boundary = boundary === null ? z : Math.min(boundary, z);
+            boundary = boundary === null ? blockMinZ : Math.min(boundary, blockMinZ);
           } else {
-            boundary = boundary === null ? z + 1 : Math.max(boundary, z + 1);
+            boundary = boundary === null ? blockMaxZ : Math.max(boundary, blockMaxZ);
           }
         }
       }
