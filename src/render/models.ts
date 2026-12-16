@@ -520,8 +520,9 @@ export class ModelRepository {
               positions[i * 3] = corners[i][0] * scale;
               positions[i * 3 + 1] = corners[i][1] * scale;
               positions[i * 3 + 2] = corners[i][2] * scale;
-              uvArray[i * 2] = uvs[i][0];
-              uvArray[i * 2 + 1] = uvs[i][1];
+              // Keep UVs local to the atlas tile so merged quads can repeat it.
+              uvArray[i * 2] = (uvs[i][0] - rect.u0) / (rect.u1 - rect.u0);
+              uvArray[i * 2 + 1] = (uvs[i][1] - rect.v0) / (rect.v1 - rect.v0);
             }
 
             const axisAligned = Math.abs(Math.abs(normal.x) + Math.abs(normal.y) + Math.abs(normal.z) - 1) < 1e-4;
@@ -538,6 +539,7 @@ export class ModelRepository {
             templates.push({
               positions,
               uvs: uvArray,
+              rect: { ...rect },
               normal: [normal.x, normal.y, normal.z],
               cull,
               tint: face.tintindex !== undefined ? block.tint : null,

@@ -1,6 +1,7 @@
 // Builds a single texture atlas from the original Minecraft block textures.
 
 import * as THREE from 'three';
+import { runConcurrent } from '../util/async.ts';
 
 const TEXTURE_ROOT = 'assets/minecraft/textures/';
 
@@ -83,20 +84,24 @@ export class TextureAtlas {
 
   async load(keys: string[], onProgress: (progress: number) => void = () => {}): Promise<void> {
     const unique = [...new Set(keys.filter(Boolean))];
+    const entries = unique.map((key) => ({
+      key,
+      source: null as HTMLCanvasElement | null,
+    }));
     let loaded = 0;
-    const entries: Array<{ key: string; source: HTMLCanvasElement | null }> = [];
 
-    for (const key of unique) {
+    // Fetch textures in parallel. Sequential loading stretched startup to one
+    // round trip per texture; a small pool keeps memory bounded while the
+    // browser overlaps requests and decodes.
+    await runConcurrent(unique, 8, async (key, index) => {
       const url = `${TEXTURE_ROOT}${key}.png`;
-      // Sequential loading keeps memory bounded and progress meaningful.
       const image = await loadImage(url);
       loaded += 1;
       onProgress(loaded / unique.length);
 
       if (!image) {
         console.warn(`Texture missing: ${key}`);
-        entries.push({ key, source: null });
-        continue;
+        return;
       }
 
       const width = image.naturalWidth;
@@ -107,18 +112,15 @@ export class TextureAtlas {
       source.width = width;
       source.height = Math.min(frameHeight, height);
       const ctx = source.getContext('2d', { willReadFrequently: true });
-      if (!ctx) {
-        entries.push({ key, source: null });
-        continue;
-      }
+      if (!ctx) return;
       ctx.imageSmoothingEnabled = false;
       ctx.drawImage(
         image, 0, 0, width, Math.min(frameHeight, height), 0, 0, width, Math.min(frameHeight, height),
       );
       if (key.startsWith('block/cactus')) fillTransparent(source);
-      entries.push({ key, source });
+      entries[index].source = source;
       this.sources.set(key, source);
-    }
+    });
 
     const tile = this.tile;
     const columns = Math.max(1, Math.ceil(Math.sqrt(entries.length)));

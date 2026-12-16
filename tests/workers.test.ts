@@ -23,6 +23,7 @@ function face(corners: number[][], normal: Point3, cull: Point3 | null): FaceTem
   return {
     positions: new Float32Array(corners.flat()),
     uvs: new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]),
+    rect: { u0: 0, v0: 0, u1: 1, v1: 1 },
     normal,
     cull,
     tint: null,
@@ -131,7 +132,7 @@ test('WorkerCore mesh matches the pure mesher and rejects malformed requests', (
   if (!result || result.response.type !== 'mesh') return;
   assert.deepEqual(result.response.geometry, direct);
   assert.equal(result.transfer.length, collectGeometryBuffers(direct).length);
-  assert.equal(result.transfer.length, 5);
+  assert.equal(result.transfer.length, 6);
 
   assert.throws(() => core.handle({
     id: 8,
@@ -145,10 +146,11 @@ test('collectGeometryBuffers lists buffers of present layers only', () => {
     positions: new Float32Array(3),
     normals: new Float32Array(3),
     uvs: new Float32Array(2),
+    rect: new Float32Array(4),
     colors: new Float32Array(3),
     indices: new Uint32Array(1),
   };
-  assert.equal(collectGeometryBuffers({ solid: full, cutout: null, water: full }).length, 10);
+  assert.equal(collectGeometryBuffers({ solid: full, cutout: null, water: full }).length, 12);
   assert.equal(collectGeometryBuffers({ solid: null, cutout: null, water: null }).length, 0);
 });
 

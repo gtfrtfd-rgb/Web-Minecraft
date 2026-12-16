@@ -82,6 +82,31 @@ export class ChunkRenderer {
       depthWrite: false,
       side: THREE.DoubleSide,
     });
+    this.patchMaterial(this.solidMaterial);
+    this.patchMaterial(this.cutoutMaterial);
+    this.patchMaterial(this.waterMaterial);
+  }
+
+  // Greedy quads repeat one atlas tile across several blocks. The shader wraps
+  // tile-local UVs inside the per-vertex atlas rect instead of stretching it.
+  private patchMaterial(material: THREE.MeshBasicMaterial): void {
+    material.onBeforeCompile = (shader) => {
+      shader.vertexShader = `attribute vec4 atlasRect;\nvarying vec4 vAtlasRect;\n${shader.vertexShader}`;
+      shader.vertexShader = shader.vertexShader.replace(
+        '#include <uv_vertex>',
+        'vAtlasRect = atlasRect;\n#include <uv_vertex>',
+      );
+      shader.fragmentShader = `varying vec4 vAtlasRect;\n${shader.fragmentShader}`;
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <map_fragment>',
+        `#ifdef USE_MAP
+          vec2 atlasUv = mix(vAtlasRect.xy, vAtlasRect.zw, fract(vMapUv));
+          vec4 sampledDiffuseColor = texture2D( map, atlasUv );
+          diffuseColor *= sampledDiffuseColor;
+        #endif`,
+      );
+    };
+    material.customProgramCacheKey = () => 'atlas-tile-repeat';
   }
 
   private version(key: string): number {

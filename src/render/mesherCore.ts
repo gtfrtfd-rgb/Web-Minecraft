@@ -15,7 +15,9 @@ export interface AtlasRectLike {
 
 export interface FaceTemplate {
   positions: Float32Array;
+  // Normalised UVs inside the block's atlas tile (0..1), not atlas pixels.
   uvs: Float32Array;
+  rect: AtlasRectLike;
   normal: Point3;
   cull: Point3 | null;
   tint: number | null;
@@ -26,6 +28,9 @@ export interface FaceTemplate {
 export interface CompiledFace extends FaceTemplate {
   flip: boolean;
   aoOffsets: Int8Array | null;
+  // Per-face tint. Faces without tintindex stay white even on tinted blocks
+  // such as grass, where the dirt sides must not turn green.
+  color: Point3;
 }
 
 export interface RenderTable {
@@ -59,6 +64,8 @@ export interface GeometryData {
   positions: Float32Array;
   normals: Float32Array;
   uvs: Float32Array;
+  // Per-vertex atlas rect: u0, v0, u1, v1. Greedy quads repeat this tile.
+  rect: Float32Array;
   colors: Float32Array;
   indices: Uint32Array;
 }
@@ -151,7 +158,13 @@ function compileFace(template: FaceTemplate): CompiledFace {
       aoOffsets[base + 8] = oc[2];
     }
   }
-  return { ...template, flip, aoOffsets };
+  const tint = template.tint;
+  return {
+    ...template,
+    flip,
+    aoOffsets,
+    color: tint === null ? [1, 1, 1] : linearColor(tint),
+  };
 }
 
 export function compileRenderTable(table: RenderTable): CompiledRenderTable {
@@ -266,6 +279,7 @@ class LayerBuilder {
   positions: Float32Array;
   normals: Float32Array;
   uvs: Float32Array;
+  rects: Float32Array;
   colors: Float32Array;
   indices: Uint32Array;
   vertexCount: number;
@@ -277,6 +291,7 @@ class LayerBuilder {
     this.positions = new Float32Array(this.capacity * 4 * 3);
     this.normals = new Float32Array(this.capacity * 4 * 3);
     this.uvs = new Float32Array(this.capacity * 4 * 2);
+    this.rects = new Float32Array(this.capacity * 4 * 4);
     this.colors = new Float32Array(this.capacity * 4 * 3);
     this.indices = new Uint32Array(this.capacity * 6);
     this.vertexCount = 0;
@@ -290,16 +305,19 @@ class LayerBuilder {
     const positions = new Float32Array(next * 4 * 3);
     const normals = new Float32Array(next * 4 * 3);
     const uvs = new Float32Array(next * 4 * 2);
+    const rects = new Float32Array(next * 4 * 4);
     const colors = new Float32Array(next * 4 * 3);
     const indices = new Uint32Array(next * 6);
     positions.set(this.positions);
     normals.set(this.normals);
     uvs.set(this.uvs);
+    rects.set(this.rects);
     colors.set(this.colors);
     indices.set(this.indices);
     this.positions = positions;
     this.normals = normals;
     this.uvs = uvs;
+    this.rects = rects;
     this.colors = colors;
     this.indices = indices;
     this.capacity = next;
@@ -309,11 +327,13 @@ class LayerBuilder {
     px: number, py: number, pz: number,
     nx: number, ny: number, nz: number,
     u: number, v: number,
+    rect: AtlasRectLike,
     r: number, g: number, b: number,
   ): number {
     const index = this.vertexCount;
     const p3 = index * 3;
     const p2 = index * 2;
+    const p4 = index * 4;
     this.positions[p3] = px;
     this.positions[p3 + 1] = py;
     this.positions[p3 + 2] = pz;
@@ -322,6 +342,10 @@ class LayerBuilder {
     this.normals[p3 + 2] = nz;
     this.uvs[p2] = u;
     this.uvs[p2 + 1] = v;
+    this.rects[p4] = rect.u0;
+    this.rects[p4 + 1] = rect.v0;
+    this.rects[p4 + 2] = rect.u1;
+    this.rects[p4 + 3] = rect.v1;
     this.colors[p3] = r;
     this.colors[p3 + 1] = g;
     this.colors[p3 + 2] = b;
@@ -346,9 +370,193 @@ class LayerBuilder {
       positions: this.positions.slice(0, this.vertexCount * 3),
       normals: this.normals.slice(0, this.vertexCount * 3),
       uvs: this.uvs.slice(0, this.vertexCount * 2),
+      rect: this.rects.slice(0, this.vertexCount * 4),
       colors: this.colors.slice(0, this.vertexCount * 3),
       indices: this.indices.slice(0, this.indexCount),
     };
+  }
+}
+
+interface GreedyFaceInfo {
+  axis: number;
+  t1: number;
+  t2: number;
+  planeLocal: number;
+}
+
+interface GreedyUvInfo {
+  baseU: number;
+  baseV: number;
+  du1: number;
+  dv1: number;
+  du2: number;
+  dv2: number;
+}
+
+interface GreedyCell {
+  light: number;
+}
+
+interface GreedyBucket {
+  layer: LayerBuilder;
+  face: CompiledFace;
+  info: GreedyFaceInfo;
+  uv: GreedyUvInfo;
+  plane: number;
+  cells: Map<number, GreedyCell>;
+}
+
+// Only full cube faces sitting on a block boundary can grow into rectangles.
+// Partial model faces (torches, plants, slabs) keep the regular quad path.
+function greedyFaceInfo(face: CompiledFace): GreedyFaceInfo | null {
+  const n = face.normal;
+  const axis = Math.abs(n[0]) > 0.99 ? 0 : Math.abs(n[1]) > 0.99 ? 1 : Math.abs(n[2]) > 0.99 ? 2 : -1;
+  if (axis < 0) return null;
+  const p = face.positions;
+  const planeLocal = p[axis];
+  if (Math.abs(planeLocal) > 1e-4 && Math.abs(planeLocal - 1) > 1e-4) return null;
+  for (let i = 0; i < 4; i += 1) {
+    if (Math.abs(p[i * 3 + axis] - planeLocal) > 1e-4) return null;
+  }
+  const t1 = (axis + 1) % 3;
+  const t2 = (axis + 2) % 3;
+  let min1 = Infinity;
+  let max1 = -Infinity;
+  let min2 = Infinity;
+  let max2 = -Infinity;
+  for (let i = 0; i < 4; i += 1) {
+    const a = p[i * 3 + t1];
+    const b = p[i * 3 + t2];
+    min1 = Math.min(min1, a);
+    max1 = Math.max(max1, a);
+    min2 = Math.min(min2, b);
+    max2 = Math.max(max2, b);
+  }
+  if (Math.abs(min1) > 1e-4 || Math.abs(max1 - 1) > 1e-4) return null;
+  if (Math.abs(min2) > 1e-4 || Math.abs(max2 - 1) > 1e-4) return null;
+  return { axis, t1, t2, planeLocal };
+}
+
+// A greedy quad repeats the tile once per block, so the UVs must cover exactly
+// one full tile. Partial subrects would wrap into the wrong part after fract.
+function greedyUvInfo(face: CompiledFace, info: GreedyFaceInfo): GreedyUvInfo | null {
+  const p = face.positions;
+  const t = face.uvs;
+  const corners = new Map<string, number>();
+  for (let i = 0; i < 4; i += 1) {
+    const u = t[i * 2];
+    const v = t[i * 2 + 1];
+    if (Math.abs(u) > 1e-4 && Math.abs(u - 1) > 1e-4) return null;
+    if (Math.abs(v) > 1e-4 && Math.abs(v - 1) > 1e-4) return null;
+    const f1 = Math.round(p[i * 3 + info.t1]);
+    const f2 = Math.round(p[i * 3 + info.t2]);
+    corners.set(`${f1},${f2}`, i);
+  }
+  const i00 = corners.get('0,0');
+  const i10 = corners.get('1,0');
+  const i01 = corners.get('0,1');
+  if (i00 === undefined || i10 === undefined || i01 === undefined) return null;
+  const baseU = t[i00 * 2];
+  const baseV = t[i00 * 2 + 1];
+  return {
+    baseU,
+    baseV,
+    du1: t[i10 * 2] - baseU,
+    dv1: t[i10 * 2 + 1] - baseV,
+    du2: t[i01 * 2] - baseU,
+    dv2: t[i01 * 2 + 1] - baseV,
+  };
+}
+
+const greedyPlans = new WeakMap<CompiledFace, {
+  info: GreedyFaceInfo;
+  uv: GreedyUvInfo;
+} | null>();
+
+function greedyPlan(face: CompiledFace): { info: GreedyFaceInfo; uv: GreedyUvInfo } | null {
+  const cached = greedyPlans.get(face);
+  if (cached !== undefined) return cached;
+  const info = greedyFaceInfo(face);
+  const uv = info ? greedyUvInfo(face, info) : null;
+  const plan = info && uv ? { info, uv } : null;
+  greedyPlans.set(face, plan);
+  return plan;
+}
+
+function greedyCellKey(a: number, b: number): number {
+  return a * 256 + b;
+}
+
+// Merges adjacent cells that share a face and one flat light value. Uniform
+// light keeps the bilinear interpolation identical to per-block quads, so a
+// greedy rectangle never shifts shading across block borders.
+function flushGreedy(bucket: GreedyBucket): void {
+  const { layer, face, info, uv, plane, cells } = bucket;
+  const keys = [...cells.keys()].sort((a, b) => a - b);
+  const used = new Set<number>();
+  const p = face.positions;
+  const n = face.normal;
+  const order = face.flip ? ORDER_FLIP : ORDER_NORMAL;
+  for (const key of keys) {
+    if (used.has(key)) continue;
+    const start = cells.get(key)!;
+    const startA = Math.floor(key / 256);
+    const startB = key % 256;
+    let spanB = 1;
+    while (true) {
+      const next = cells.get(key + spanB);
+      if (!next || used.has(key + spanB) || next.light !== start.light) break;
+      spanB += 1;
+    }
+    let spanA = 1;
+    outer: while (true) {
+      for (let b = 0; b < spanB; b += 1) {
+        const cellKey = key + spanA * 256 + b;
+        const next = cells.get(cellKey);
+        if (!next || used.has(cellKey) || next.light !== start.light) break outer;
+      }
+      spanA += 1;
+    }
+    for (let a = 0; a < spanA; a += 1) {
+      for (let b = 0; b < spanB; b += 1) used.add(key + a * 256 + b);
+    }
+
+    layer.ensureQuad();
+    const vertexStart = layer.vertexCount;
+    const color = face.color;
+    for (let k = 0; k < 4; k += 1) {
+      const i = order[k];
+      const f1 = Math.round(p[i * 3 + info.t1]);
+      const f2 = Math.round(p[i * 3 + info.t2]);
+      const tc1 = startA + f1 * spanA;
+      const tc2 = startB + f2 * spanB;
+      let x: number;
+      let y: number;
+      let z: number;
+      if (info.axis === 0) {
+        x = plane;
+        y = tc1;
+        z = tc2;
+      } else if (info.axis === 1) {
+        x = tc2;
+        y = plane;
+        z = tc1;
+      } else {
+        x = tc1;
+        y = tc2;
+        z = plane;
+      }
+      const u = uv.baseU + uv.du1 * (f1 * spanA) + uv.du2 * (f2 * spanB);
+      const v = uv.baseV + uv.dv1 * (f1 * spanA) + uv.dv2 * (f2 * spanB);
+      layer.pushVertex(
+        x, y, z,
+        n[0], n[1], n[2],
+        u, v,
+        face.rect,
+        color[0] * start.light, color[1] * start.light, color[2] * start.light,
+      );
+    }
+    layer.pushIndices(vertexStart);
   }
 }
 
@@ -373,6 +581,7 @@ function pushTemplateQuad(
       ox + p[i * 3], oy + p[i * 3 + 1], oz + p[i * 3 + 2],
       n[0], n[1], n[2],
       t[i * 2], t[i * 2 + 1],
+      face.rect,
       cr * light, cg * light, cb * light,
     );
   }
@@ -389,6 +598,7 @@ function pushRawQuad(
   suns: Float32Array,
   aos: Float32Array,
   flip: boolean,
+  rect: AtlasRectLike,
 ): void {
   layer.ensureQuad();
   const order = flip ? ORDER_FLIP : ORDER_NORMAL;
@@ -400,6 +610,7 @@ function pushRawQuad(
       corners[i * 3], corners[i * 3 + 1], corners[i * 3 + 2],
       nx, ny, nz,
       uvs[i * 2], uvs[i * 2 + 1],
+      rect,
       cr * light, cg * light, cb * light,
     );
   }
@@ -487,10 +698,12 @@ export function buildChunkGeometry(
     cutout: new LayerBuilder(256),
     water: new LayerBuilder(512),
   };
+  const greedyBuckets = new Map<CompiledFace, Map<number, GreedyBucket>>();
+  const bucketList: GreedyBucket[] = [];
   const suns = new Float32Array(4);
   const aos = new Float32Array(4);
   const waterCorners = new Float32Array(12);
-  const waterUvs = new Float32Array(8);
+  const waterUvs = new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]);
   const waterOne = new Float32Array([1, 1, 1, 1]);
 
   const skyAt = (top: number, worldY: number): number => {
@@ -503,15 +716,6 @@ export function buildChunkGeometry(
     const topY = above === waterId ? 1 : 0.9;
     const top = heights[(z + 1) * PADDED_SIZE + (x + 1)];
     const color = table.waterColor;
-    const rect = table.waterRect;
-    waterUvs[0] = rect.u0;
-    waterUvs[1] = rect.v0;
-    waterUvs[2] = rect.u1;
-    waterUvs[3] = rect.v0;
-    waterUvs[4] = rect.u1;
-    waterUvs[5] = rect.v1;
-    waterUvs[6] = rect.u0;
-    waterUvs[7] = rect.v1;
     const skyBottom = skyAt(top, y);
     const skyTop = skyAt(top, y + topY);
 
@@ -532,7 +736,7 @@ export function buildChunkGeometry(
       suns[3] = skyTop;
       pushRawQuad(
         layers.water, waterCorners, waterUvs, 0, 1, 0,
-        color[0], color[1], color[2], 1, suns, waterOne, WATER_FLIPS.top,
+        color[0], color[1], color[2], 1, suns, waterOne, WATER_FLIPS.top, table.waterRect,
       );
     }
     const below = sample(x, y - 1, z);
@@ -544,7 +748,7 @@ export function buildChunkGeometry(
       suns[3] = skyBottom;
       pushRawQuad(
         layers.water, waterCorners, waterUvs, 0, -1, 0,
-        color[0], color[1], color[2], 0.62, suns, waterOne, WATER_FLIPS.bottom,
+        color[0], color[1], color[2], 0.62, suns, waterOne, WATER_FLIPS.bottom, table.waterRect,
       );
     }
 
@@ -559,7 +763,7 @@ export function buildChunkGeometry(
       fill(key);
       pushRawQuad(
         layers.water, waterCorners, waterUvs, n[0], n[1], n[2],
-        color[0], color[1], color[2], 0.78, suns, waterOne, WATER_FLIPS[key],
+        color[0], color[1], color[2], 0.78, suns, waterOne, WATER_FLIPS[key], table.waterRect,
       );
     }
   };
@@ -586,10 +790,6 @@ export function buildChunkGeometry(
         const faces = table.faces[id];
         if (!faces || !faces.length) continue;
         const layer = table.cutout[id] ? layers.cutout : layers.solid;
-        const colorBase = id * 3;
-        const cr = table.colors[colorBase];
-        const cg = table.colors[colorBase + 1];
-        const cb = table.colors[colorBase + 2];
         const top = heights[(z + 1) * PADDED_SIZE + (x + 1)];
 
         for (let fi = 0; fi < faces.length; fi += 1) {
@@ -623,11 +823,46 @@ export function buildChunkGeometry(
             aos[2] = 1;
             aos[3] = 1;
           }
-          pushTemplateQuad(layer, face, x, y, z, cr, cg, cb, suns, aos);
+          const color = face.color;
+          const plan = greedyPlan(face);
+          let light = -1;
+          if (plan) {
+            const l0 = aos[0] * suns[0];
+            let flat = true;
+            for (let vi = 1; vi < 4; vi += 1) {
+              if (Math.abs(aos[vi] * suns[vi] - l0) > 1e-6) {
+                flat = false;
+                break;
+              }
+            }
+            if (flat) light = face.shade * l0;
+          }
+          if (plan && light >= 0) {
+            const info = plan.info;
+            const plane = (info.axis === 0 ? x : info.axis === 1 ? y : z) + info.planeLocal;
+            const a = info.t1 === 0 ? x : info.t1 === 1 ? y : z;
+            const b = info.t2 === 0 ? x : info.t2 === 1 ? y : z;
+            let byPlane = greedyBuckets.get(face);
+            if (!byPlane) {
+              byPlane = new Map();
+              greedyBuckets.set(face, byPlane);
+            }
+            let bucket = byPlane.get(plane);
+            if (!bucket) {
+              bucket = { layer, face, info, uv: plan.uv, plane, cells: new Map() };
+              byPlane.set(plane, bucket);
+              bucketList.push(bucket);
+            }
+            bucket.cells.set(greedyCellKey(a, b), { light });
+          } else {
+            pushTemplateQuad(layer, face, x, y, z, color[0], color[1], color[2], suns, aos);
+          }
         }
       }
     }
   }
+
+  for (const bucket of bucketList) flushGreedy(bucket);
 
   return {
     solid: layers.solid.finish(),

@@ -20,6 +20,7 @@ function face(
   return {
     positions: new Float32Array(corners.flat()),
     uvs: new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]),
+    rect: { u0: 0, v0: 0, u1: 1, v1: 1 },
     normal,
     cull,
     tint,
@@ -172,10 +173,12 @@ test('hidden faces and repeated glass faces are culled into the right layers', (
 
   assert.ok(geometry.solid);
   assert.ok(geometry.cutout);
-  // Two cubes share one face: 12 - 2 = 10 quads.
-  assert.equal(quadCount(geometry.solid), 10);
-  // Glass shares a face and uses cullSame, so the pair also emits 10 quads.
-  assert.equal(quadCount(geometry.cutout), 10);
+  // Two cubes share one face (12 - 2 = 10). Greedy meshing then folds each
+  // pair of coplanar top and bottom faces into one quad, so 8 remain.
+  assert.equal(quadCount(geometry.solid), 8);
+  // Glass is not opaque, so all of its faces see full sky and merge into the
+  // six faces of the combined 2x1x1 box.
+  assert.equal(quadCount(geometry.cutout), 6);
   assert.equal(geometry.water, null);
 });
 
@@ -209,8 +212,9 @@ test('water emits a tinted surface with the lowered top and atlas UVs', () => {
   for (let i = 0; i < geometry.water.uvs.length; i += 2) {
     const u: number = geometry.water.uvs[i];
     const v: number = geometry.water.uvs[i + 1];
-    assert.ok((Math.abs(u - WATER_RECT.u0) < 1e-6 || Math.abs(u - WATER_RECT.u1) < 1e-6));
-    assert.ok((Math.abs(v - WATER_RECT.v0) < 1e-6 || Math.abs(v - WATER_RECT.v1) < 1e-6));
+    // Water UVs are tile-local (0..1); the shader maps them through waterRect.
+    assert.ok(Math.abs(u) < 1e-6 || Math.abs(u - 1) < 1e-6);
+    assert.ok(Math.abs(v) < 1e-6 || Math.abs(v - 1) < 1e-6);
   }
 });
 
@@ -260,4 +264,65 @@ test('geometry layer builder grows beyond its initial quad capacity', () => {
   assert.ok(geometry.solid);
   assert.equal(quadCount(geometry.solid), cubes * 6);
   assert.equal(geometry.solid.positions.length, cubes * 6 * 4 * 3);
+});
+
+test('greedy meshing merges flat coplanar faces into rectangles', () => {
+  const table = compileRenderTable(makeTable());
+  const blocks = new Uint16Array(PADDED_VOLUME);
+  for (let z = 0; z < 4; z += 1) {
+    for (let x = 0; x < 4; x += 1) padSet(blocks, x, 10, z, ID.stone);
+  }
+  const geometry = buildChunkGeometry(paddedInput(blocks), table);
+  const solid = geometry.solid;
+  assert.ok(solid);
+
+  // The 16 top and 16 bottom faces each collapse to one rectangle; the 16
+  // perimeter side faces keep their per-block vertical sky gradient.
+  assert.equal(quadCount(solid), 18);
+
+  let topQuads = 0;
+  let bottomQuads = 0;
+  for (let v = 0; v < solid.positions.length / 3; v += 4) {
+    const ny: number = solid.normals[v * 3 + 1];
+    if (ny > 0.99) topQuads += 1;
+    else if (ny < -0.99) bottomQuads += 1;
+  }
+  assert.equal(topQuads, 1);
+  assert.equal(bottomQuads, 1);
+  assert.equal(solid.rect.length, (solid.positions.length / 3) * 4);
+});
+
+test('tint applies only to faces marked with tintindex', () => {
+  const grassFaces = cubeFaces();
+  grassFaces[1] = face(
+    [[0, 1, 0], [0, 1, 1], [1, 1, 1], [1, 1, 0]], [0, 1, 0], [0, 1, 0], 0x91bd59,
+  );
+  const table = compileRenderTable(makeTable([[ID.grass_block, grassFaces]]));
+  const blocks = new Uint16Array(PADDED_VOLUME);
+  padSet(blocks, 5, 10, 5, ID.grass_block);
+  const geometry = buildChunkGeometry(paddedInput(blocks), table);
+  // grass_block is a cutout block, so its faces land in the cutout layer.
+  const layer = geometry.cutout;
+  assert.ok(layer);
+
+  let sawTintedTop = false;
+  let sawPlainSide = false;
+  for (let v = 0; v < layer.positions.length / 3; v += 4) {
+    const ny: number = layer.normals[v * 3 + 1];
+    const r: number = layer.colors[v * 3];
+    const g: number = layer.colors[v * 3 + 1];
+    const b: number = layer.colors[v * 3 + 2];
+    if (ny > 0.99) {
+      // Grass top is tinted green, so green outshines red.
+      assert.ok(g > r);
+      sawTintedTop = true;
+    } else if (Math.abs(ny) < 0.5) {
+      // Dirt sides and bottom stay neutral: no green cast on untinted faces.
+      assert.ok(Math.abs(r - g) < 1e-9);
+      assert.ok(Math.abs(g - b) < 1e-9);
+      sawPlainSide = true;
+    }
+  }
+  assert.ok(sawTintedTop);
+  assert.ok(sawPlainSide);
 });
