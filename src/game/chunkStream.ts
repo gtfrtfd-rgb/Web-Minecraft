@@ -85,7 +85,9 @@ export class ChunkStreamer {
       const [cx, cz] = key.split(',').map(Number);
       if (Math.abs(cx - pcx) > keepRadius || Math.abs(cz - pcz) > keepRadius) {
         this.renderer.dispose(cx, cz);
-        this.world.unloadChunk(cx, cz);
+        const relit = this.world.unloadChunk(cx, cz);
+        // Torches in the unloaded chunk may have lit its loaded neighbours.
+        if (relit) this.renderer.requestWithNeighbors(cx, cz);
       }
     }
 

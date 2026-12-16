@@ -196,15 +196,11 @@ export async function startGame(hud: Hud): Promise<void> {
     const markDirty = (x: number, y: number, z: number): void => {
       const cx = Math.floor(x / 16);
       const cz = Math.floor(z / 16);
-      const lx = ((x % 16) + 16) % 16;
-      const lz = ((z % 16) + 16) % 16;
-      const xs = [0];
-      const zs = [0];
-      if (lx === 0) xs.push(-1);
-      if (lx === 15) xs.push(1);
-      if (lz === 0) zs.push(-1);
-      if (lz === 15) zs.push(1);
-      for (const dx of xs) for (const dz of zs) chunkRenderer.request(cx + dx, cz + dz);
+      // Geometry changes touch the nearest chunks; light from a placed or
+      // removed torch can reach all eight surrounding chunks.
+      for (let dz = -1; dz <= 1; dz += 1) {
+        for (let dx = -1; dx <= 1; dx += 1) chunkRenderer.request(cx + dx, cz + dz);
+      }
     };
 
     const interactions = new BlockInteractions({

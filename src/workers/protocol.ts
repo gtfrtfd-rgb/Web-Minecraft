@@ -58,6 +58,7 @@ export function collectGeometryBuffers(geometry: ChunkGeometryData): Transferabl
       layer.uvs.buffer as ArrayBuffer,
       layer.rect.buffer as ArrayBuffer,
       layer.colors.buffer as ArrayBuffer,
+      layer.lights.buffer as ArrayBuffer,
       layer.indices.buffer as ArrayBuffer,
     );
   }

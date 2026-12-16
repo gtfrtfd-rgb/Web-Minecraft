@@ -22,7 +22,7 @@
 npm install          # один раз: типы и компилятор
 npm run build        # tsc -> dist/ (то, что грузит браузер)
 npm start            # build + статический сервер на http://localhost:8080
-npm test             # 87 автотестов, node --test по tests/**/*.test.ts
+npm test             # 100 автотестов, node --test по tests/**/*.test.ts
 npm run typecheck    # tsc --noEmit по src + tests
 npm run check        # typecheck + test
 ```
@@ -48,9 +48,10 @@ src/workers/protocol.ts   сообщения main↔worker и transferable-бу�
 src/workers/workerCore.ts обработчик запросов: рельеф и меш без three
 src/workers/gameWorker.ts вход module Web Worker
 src/workers/gameWorkers.ts пул воркеров и балансировка задач
-src/world/blocks.ts       реестр блоков, ID, флаги (opaque/solid/cutout/liquid)
+src/world/blocks.ts       реестр блоков, ID, флаги (opaque/solid/cutout/liquid), emission
 src/world/chunk.ts        Chunk, индексация y*256 + z*16 + x
-src/world/world.ts        чанки, правки блоков, spawn, экспорт сохранения
+src/world/world.ts        чанки, правки блоков, свет, spawn, экспорт сохранения
+src/world/light.ts        распространение блочного света (факелы 14, светокамень 15)
 src/world/terrain.ts      высоты, биомы, руды, деревья, растения
 src/world/save.ts         IndexedDB (БД minecraft-js, store saves) + миграция старого ключа localStorage
 src/util/async.ts         runConcurrent — ограниченный параллельный запуск
@@ -62,7 +63,7 @@ src/player/touch.ts       сенсорное управление: стик, о�
 src/player/raycast.ts     DDA-рейкаст по вокселям
 src/render/atlas.ts       сборка атласа, подсветка прозрачных краёв кактуса
 src/render/models.ts      blockstates/модели, грани для мешера, иконки GUI
-src/render/mesherCore.ts  чистая геометрия чанка: solid/cutout/water, AO, небо (без three)
+src/render/mesherCore.ts  чистая геометрия чанка: solid/cutout/water, AO, небо и блочный свет (без three)
 src/render/mesher.ts      обёртка three.js: снимок чанка с соседями и BufferGeometry
 src/render/chunkRenderer.ts материалы, грязные чанки, воркеры/запасная сборка
 src/render/sky.ts         небо, солнце, луна, звёзды, облака, цикл дня
@@ -90,15 +91,15 @@ dist/                     сгенерированный JS + sourcemaps, рук
 
 - Модули маленькие, экспорт по делу: классы — `export class`, утилиты —
   `export function`.
-- Мир: сид и правки блоков — единственное состояние. Никаких скрытых глобалов,
-  кроме `window.__mcjs` при `?debug`.
+- Мир: сид и правки блоков — единственное сохраняемое состояние (свет и меши
+  производные). Никаких скрытых глобалов, кроме `window.__mcjs` при `?debug`.
 - Детерминизм: любые случайности — через `mulberry32`/`hash2i` от сида.
   Не зови `Math.random()` в генерации мира (только в звёздах неба).
 - Блоки: новый блок — строка в `DEFS` в `src/world/blocks.ts`; текстуры и
   модели берутся из `assets/minecraft` по имени.
-- Мешер читает только уже загруженные чанки через `packChunkBlocks` (никогда не
-  генерирует чанки). `mesherCore.ts` не импортирует `three` и выполняется в
-  воркере; `mesher.ts` — только main-thread адаптер.
+- Мешер читает только уже загруженные чанки через `packChunkBlocks` и
+  `packChunkLight` (никогда не генерирует чанки). `mesherCore.ts` не импортирует
+  `three` и выполняется в воркере; `mesher.ts` — только main-thread адаптер.
 - Воркеры: `gameWorker.ts` — module worker, собирается в `dist/workers/`.
   Тяжёлые данные передаются через `Transferable` (буферы чанка и геометрии).
   При отсутствии `Worker` или ошибке — синхронный fallback на главном потоке.
@@ -106,7 +107,7 @@ dist/                     сгенерированный JS + sourcemaps, рук
 
 ## Тесты
 
-- `npm test` должен давать 91/91.
+- `npm test` должен давать 100/100.
 - Тесты импортируют `../src/...( .ts )` и используют `node:assert/strict`.
 - Фиктивные миры/террейны делаются структурно: `raycast` принимает
   `RaycastWorld` (только `getBlockFast`), `World` принимает `TerrainLike`
@@ -126,7 +127,7 @@ npm start
 - Отладка: `http://localhost:8080/?debug` — появляется `window.__mcjs`
   (`THREE, scene, camera, renderer, world, terrain, player, controls, hud, sky,
   chunkRenderer, mesher, atlas, repository, seed, markDirty, saveNow, ID, BLOCKS`,
-  а также `workers, streamer, interactions, saveController`).
+  а также `workers, streamer, interactions, saveController, touchControls`).
 - Сохранение живёт в `IndexedDB` конкретного origin. Не проверяй правки на
   origin с пользовательским сохранением: используй `http://127.0.0.1:8080`,
   он считается отдельным origin от `localhost`.
@@ -146,13 +147,20 @@ npm start
   `block.tint`, иначе дёрн красил бы земляные бока в зелёный. Смотри
   `CompiledFace.color` в `mesherCore.ts`.
 - Жадный мешер склеивает соседние копланарные грани в прямоугольники, но только
-  когда свет по всем четырём углам одинаков; иначе остаются обычные квады. UV
-  хранятся локально в тайле атласа, повтор тайла делает атрибут `atlasRect` в
-  `chunkRenderer.ts`.
+  когда небесный и блочный свет по всем четырём углам одинаков; иначе остаются
+  обычные квады. UV хранятся локально в тайле атласа, повтор тайла делает
+  атрибут `atlasRect` в `chunkRenderer.ts`.
 - Атлас: каждый ключ — путь без `.png`, например `block/stone`. Текстуры
   грузятся параллельно небольшим пулом (`runConcurrent`, 8), чтобы старт не
   ждал по одному запросу на текстуру.
 - Вода: `water_still` — серая текстура, цвет задаётся `tint: 0x3f76e4`.
+- Свет: у блока есть `emission` (факел 14, светокамень 15). `BlockLight`
+  хранит уровни 0..15 по чанкам, непрозрачные блоки его гасят, прозрачные
+  пропускают с затуханием 1; при правках и выгрузке пересчитывается область 3×3
+  чанков. В атрибуте `light` (`vLight`) лежат небесный и блочный каналы с учётом
+  грани и AO; `vLight.x` умножается на `uDayLight`, а `vLight.y` даёт тёплый
+  свет `uTorchColor`, ослабленный при ярком небе. Цвет вершины содержит только
+  оттенок блока (и цвет воды).
 
 ## Чего не делать
 

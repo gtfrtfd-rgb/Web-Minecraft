@@ -58,6 +58,8 @@ export interface CompiledRenderTable {
 export interface ChunkMeshInput {
   blocks: Uint16Array;
   neighborMask: number;
+  // Padded block light levels (0..15); omitted means an unlit chunk.
+  light?: Uint8Array;
 }
 
 export interface GeometryData {
@@ -67,6 +69,8 @@ export interface GeometryData {
   // Per-vertex atlas rect: u0, v0, u1, v1. Greedy quads repeat this tile.
   rect: Float32Array;
   colors: Float32Array;
+  // Per-vertex light: x = sky * shade * AO, y = block * shade * AO.
+  lights: Float32Array;
   indices: Uint32Array;
 }
 
@@ -84,6 +88,14 @@ const WATER_TINT = 0x3f76e4;
 const AO_LEVELS = [1, 0.8, 0.62, 0.45];
 const ORDER_NORMAL = [0, 1, 2, 3];
 const ORDER_FLIP = [0, 3, 2, 1];
+
+// Block light 0..15 -> warm contribution 0..1 with a soft falloff so a torch
+// lights the blocks right next to it strongly and fades gently to its edge.
+export function lightBrightness(level: number): number {
+  if (level <= 0) return 0;
+  const t = Math.min(1, level / 15);
+  return Math.pow(t, 1.4);
+}
 
 function linearChannel(channel: number): number {
   return channel < 0.04045
@@ -275,12 +287,59 @@ export function packChunkBlocks(
   return { blocks, neighborMask };
 }
 
+// Packs a padded block-light volume the same way as packChunkBlocks.
+// Missing neighbors contribute zero light.
+export function packChunkLight(
+  center: Uint8Array,
+  neighbor: (dx: number, dz: number) => Uint8Array | null,
+): Uint8Array {
+  if (center.length !== CHUNK_VOLUME) {
+    throw new Error(`Center chunk light has ${center.length} cells, expected ${CHUNK_VOLUME}`);
+  }
+  const arrays: Array<Uint8Array | null> = new Array(9).fill(null);
+  arrays[4] = center;
+  for (let dz = -1; dz <= 1; dz += 1) {
+    for (let dx = -1; dx <= 1; dx += 1) {
+      if (dx === 0 && dz === 0) continue;
+      const data = neighbor(dx, dz);
+      if (data && data.length === CHUNK_VOLUME) arrays[(dz + 1) * 3 + (dx + 1)] = data;
+    }
+  }
+  const light = new Uint8Array(PADDED_VOLUME);
+  for (let y = 0; y < WORLD_HEIGHT; y += 1) {
+    const srcY = y << 8;
+    const dstY = y * PADDED_COLUMN;
+    for (let z = 0; z < CHUNK_SIZE; z += 1) {
+      light.set(
+        center.subarray(srcY + (z << 4), srcY + (z << 4) + CHUNK_SIZE),
+        dstY + (z + 1) * PADDED_SIZE + 1,
+      );
+    }
+    for (let gz = 0; gz < PADDED_SIZE; gz += 1) {
+      for (let gx = 0; gx < PADDED_SIZE; gx += 1) {
+        if (gx > 0 && gx < PADDED_SIZE - 1 && gz > 0 && gz < PADDED_SIZE - 1) continue;
+        const lx = gx - 1;
+        const lz = gz - 1;
+        const dx = lx < 0 ? -1 : lx >= CHUNK_SIZE ? 1 : 0;
+        const dz = lz < 0 ? -1 : lz >= CHUNK_SIZE ? 1 : 0;
+        const data = arrays[(dz + 1) * 3 + (dx + 1)];
+        if (!data) continue;
+        const nx = lx - dx * CHUNK_SIZE;
+        const nz = lz - dz * CHUNK_SIZE;
+        light[dstY + gz * PADDED_SIZE + gx] = data[(y << 8) | (nz << 4) | nx] ?? 0;
+      }
+    }
+  }
+  return light;
+}
+
 class LayerBuilder {
   positions: Float32Array;
   normals: Float32Array;
   uvs: Float32Array;
   rects: Float32Array;
   colors: Float32Array;
+  lights: Float32Array;
   indices: Uint32Array;
   vertexCount: number;
   indexCount: number;
@@ -293,6 +352,7 @@ class LayerBuilder {
     this.uvs = new Float32Array(this.capacity * 4 * 2);
     this.rects = new Float32Array(this.capacity * 4 * 4);
     this.colors = new Float32Array(this.capacity * 4 * 3);
+    this.lights = new Float32Array(this.capacity * 4 * 2);
     this.indices = new Uint32Array(this.capacity * 6);
     this.vertexCount = 0;
     this.indexCount = 0;
@@ -307,18 +367,21 @@ class LayerBuilder {
     const uvs = new Float32Array(next * 4 * 2);
     const rects = new Float32Array(next * 4 * 4);
     const colors = new Float32Array(next * 4 * 3);
+    const lights = new Float32Array(next * 4 * 2);
     const indices = new Uint32Array(next * 6);
     positions.set(this.positions);
     normals.set(this.normals);
     uvs.set(this.uvs);
     rects.set(this.rects);
     colors.set(this.colors);
+    lights.set(this.lights);
     indices.set(this.indices);
     this.positions = positions;
     this.normals = normals;
     this.uvs = uvs;
     this.rects = rects;
     this.colors = colors;
+    this.lights = lights;
     this.indices = indices;
     this.capacity = next;
   }
@@ -329,6 +392,7 @@ class LayerBuilder {
     u: number, v: number,
     rect: AtlasRectLike,
     r: number, g: number, b: number,
+    skyLight: number, blockLight: number,
   ): number {
     const index = this.vertexCount;
     const p3 = index * 3;
@@ -349,6 +413,8 @@ class LayerBuilder {
     this.colors[p3] = r;
     this.colors[p3 + 1] = g;
     this.colors[p3 + 2] = b;
+    this.lights[p2] = skyLight;
+    this.lights[p2 + 1] = blockLight;
     this.vertexCount += 1;
     return index;
   }
@@ -372,6 +438,7 @@ class LayerBuilder {
       uvs: this.uvs.slice(0, this.vertexCount * 2),
       rect: this.rects.slice(0, this.vertexCount * 4),
       colors: this.colors.slice(0, this.vertexCount * 3),
+      lights: this.lights.slice(0, this.vertexCount * 2),
       indices: this.indices.slice(0, this.indexCount),
     };
   }
@@ -394,7 +461,9 @@ interface GreedyUvInfo {
 }
 
 interface GreedyCell {
-  light: number;
+  // Already include face shade and AO.
+  sky: number;
+  block: number;
 }
 
 interface GreedyBucket {
@@ -505,7 +574,9 @@ function flushGreedy(bucket: GreedyBucket): void {
     let spanB = 1;
     while (true) {
       const next = cells.get(key + spanB);
-      if (!next || used.has(key + spanB) || next.light !== start.light) break;
+      if (!next || used.has(key + spanB) || next.sky !== start.sky || next.block !== start.block) {
+        break;
+      }
       spanB += 1;
     }
     let spanA = 1;
@@ -513,7 +584,9 @@ function flushGreedy(bucket: GreedyBucket): void {
       for (let b = 0; b < spanB; b += 1) {
         const cellKey = key + spanA * 256 + b;
         const next = cells.get(cellKey);
-        if (!next || used.has(cellKey) || next.light !== start.light) break outer;
+        if (!next || used.has(cellKey) || next.sky !== start.sky || next.block !== start.block) {
+          break outer;
+        }
       }
       spanA += 1;
     }
@@ -553,7 +626,8 @@ function flushGreedy(bucket: GreedyBucket): void {
         n[0], n[1], n[2],
         u, v,
         face.rect,
-        color[0] * start.light, color[1] * start.light, color[2] * start.light,
+        color[0], color[1], color[2],
+        start.sky, start.block,
       );
     }
     layer.pushIndices(vertexStart);
@@ -566,6 +640,7 @@ function pushTemplateQuad(
   ox: number, oy: number, oz: number,
   cr: number, cg: number, cb: number,
   suns: Float32Array,
+  blocks: Float32Array,
   aos: Float32Array,
 ): void {
   layer.ensureQuad();
@@ -576,13 +651,14 @@ function pushTemplateQuad(
   const start = layer.vertexCount;
   for (let k = 0; k < 4; k += 1) {
     const i = order[k];
-    const light = face.shade * suns[i] * aos[i];
+    const attenuation = face.shade * aos[i];
     layer.pushVertex(
       ox + p[i * 3], oy + p[i * 3 + 1], oz + p[i * 3 + 2],
       n[0], n[1], n[2],
       t[i * 2], t[i * 2 + 1],
       face.rect,
-      cr * light, cg * light, cb * light,
+      cr, cg, cb,
+      attenuation * suns[i], attenuation * blocks[i],
     );
   }
   layer.pushIndices(start);
@@ -596,6 +672,7 @@ function pushRawQuad(
   cr: number, cg: number, cb: number,
   shade: number,
   suns: Float32Array,
+  blocks: Float32Array,
   aos: Float32Array,
   flip: boolean,
   rect: AtlasRectLike,
@@ -605,13 +682,14 @@ function pushRawQuad(
   const start = layer.vertexCount;
   for (let k = 0; k < 4; k += 1) {
     const i = order[k];
-    const light = shade * suns[i] * aos[i];
+    const attenuation = shade * aos[i];
     layer.pushVertex(
       corners[i * 3], corners[i * 3 + 1], corners[i * 3 + 2],
       nx, ny, nz,
       uvs[i * 2], uvs[i * 2 + 1],
       rect,
-      cr * light, cg * light, cb * light,
+      cr, cg, cb,
+      attenuation * suns[i], attenuation * blocks[i],
     );
   }
   layer.pushIndices(start);
@@ -662,12 +740,54 @@ export function buildChunkGeometry(
   const mask = input.neighborMask;
   const opaque = table.opaque;
   const waterId = table.waterId;
+  const lightVolume = input.light ?? null;
+  if (lightVolume && lightVolume.length !== PADDED_VOLUME) {
+    throw new Error(`Padded chunk light has ${lightVolume.length} cells, expected ${PADDED_VOLUME}`);
+  }
 
   const sample = (lx: number, ly: number, lz: number): number => {
     if (ly < 0 || ly >= WORLD_HEIGHT || lx < -1 || lx > CHUNK_SIZE || lz < -1 || lz > CHUNK_SIZE) {
       return 0;
     }
     return blocks[ly * PADDED_COLUMN + (lz + 1) * PADDED_SIZE + (lx + 1)];
+  };
+
+  const rawLightAt = (lx: number, ly: number, lz: number): number => {
+    if (!lightVolume || ly < 0 || ly >= WORLD_HEIGHT
+      || lx < -1 || lx > CHUNK_SIZE || lz < -1 || lz > CHUNK_SIZE) {
+      return 0;
+    }
+    return lightVolume[ly * PADDED_COLUMN + (lz + 1) * PADDED_SIZE + (lx + 1)] ?? 0;
+  };
+
+  // Cell centers sit at +0.5. Sampling the point half a block in front of a
+  // face therefore interpolates the four cells in the air plane outside it.
+  const sampleLightAt = (px: number, py: number, pz: number): number => {
+    if (!lightVolume) return 0;
+    const cx = px - 0.5;
+    const cy = py - 0.5;
+    const cz = pz - 0.5;
+    const x0 = Math.floor(cx);
+    const y0 = Math.floor(cy);
+    const z0 = Math.floor(cz);
+    const fx = cx - x0;
+    const fy = cy - y0;
+    const fz = cz - z0;
+    let total = 0;
+    for (let dz = 0; dz <= 1; dz += 1) {
+      const wz = dz ? fz : 1 - fz;
+      if (wz === 0) continue;
+      for (let dy = 0; dy <= 1; dy += 1) {
+        const wy = dy ? fy : 1 - fy;
+        if (wy === 0) continue;
+        for (let dx = 0; dx <= 1; dx += 1) {
+          const wx = dx ? fx : 1 - fx;
+          if (wx === 0) continue;
+          total += rawLightAt(x0 + dx, y0 + dy, z0 + dz) * wx * wy * wz;
+        }
+      }
+    }
+    return lightBrightness(total);
   };
 
   const heights = new Int16Array(PADDED_COLUMN);
@@ -701,6 +821,7 @@ export function buildChunkGeometry(
   const greedyBuckets = new Map<CompiledFace, Map<number, GreedyBucket>>();
   const bucketList: GreedyBucket[] = [];
   const suns = new Float32Array(4);
+  const blockLights = new Float32Array(4);
   const aos = new Float32Array(4);
   const waterCorners = new Float32Array(12);
   const waterUvs = new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]);
@@ -719,36 +840,44 @@ export function buildChunkGeometry(
     const skyBottom = skyAt(top, y);
     const skyTop = skyAt(top, y + topY);
 
-    const fill = (key: keyof typeof WATER_CORNERS): void => {
+    const fill = (
+      key: keyof typeof WATER_CORNERS,
+      nx: number, ny: number, nz: number,
+    ): void => {
       const c = WATER_CORNERS[key];
       for (let i = 0; i < 4; i += 1) {
         waterCorners[i * 3] = x + c[i * 3];
         waterCorners[i * 3 + 1] = y + c[i * 3 + 1] * topY;
         waterCorners[i * 3 + 2] = z + c[i * 3 + 2];
+        blockLights[i] = sampleLightAt(
+          waterCorners[i * 3] + nx * 0.5,
+          waterCorners[i * 3 + 1] + ny * 0.5,
+          waterCorners[i * 3 + 2] + nz * 0.5,
+        );
       }
     };
 
     if (above !== waterId) {
-      fill('top');
+      fill('top', 0, 1, 0);
       suns[0] = skyTop;
       suns[1] = skyTop;
       suns[2] = skyTop;
       suns[3] = skyTop;
       pushRawQuad(
         layers.water, waterCorners, waterUvs, 0, 1, 0,
-        color[0], color[1], color[2], 1, suns, waterOne, WATER_FLIPS.top, table.waterRect,
+        color[0], color[1], color[2], 1, suns, blockLights, waterOne, WATER_FLIPS.top, table.waterRect,
       );
     }
     const below = sample(x, y - 1, z);
     if (!opaque[below] && below !== waterId) {
-      fill('bottom');
+      fill('bottom', 0, -1, 0);
       suns[0] = skyBottom;
       suns[1] = skyBottom;
       suns[2] = skyBottom;
       suns[3] = skyBottom;
       pushRawQuad(
         layers.water, waterCorners, waterUvs, 0, -1, 0,
-        color[0], color[1], color[2], 0.62, suns, waterOne, WATER_FLIPS.bottom, table.waterRect,
+        color[0], color[1], color[2], 0.62, suns, blockLights, waterOne, WATER_FLIPS.bottom, table.waterRect,
       );
     }
 
@@ -760,10 +889,10 @@ export function buildChunkGeometry(
       const n = WATER_NORMALS[key];
       const neighbor = sample(x + n[0], y, z + n[2]);
       if (neighbor === waterId || opaque[neighbor]) continue;
-      fill(key);
+      fill(key, n[0], n[1], n[2]);
       pushRawQuad(
         layers.water, waterCorners, waterUvs, n[0], n[1], n[2],
-        color[0], color[1], color[2], 0.78, suns, waterOne, WATER_FLIPS[key], table.waterRect,
+        color[0], color[1], color[2], 0.78, suns, blockLights, waterOne, WATER_FLIPS[key], table.waterRect,
       );
     }
   };
@@ -801,6 +930,7 @@ export function buildChunkGeometry(
             if (table.cullSame[id] && neighbor === id) continue;
           }
           const p = face.positions;
+          const n = face.normal;
           if (face.aoOffsets) {
             const off = face.aoOffsets;
             for (let vi = 0; vi < 4; vi += 1) {
@@ -811,33 +941,45 @@ export function buildChunkGeometry(
               const occlusion = s1 && s2 ? 3 : s1 + s2 + corner;
               aos[vi] = AO_LEVELS[occlusion];
               suns[vi] = skyAt(top, y + p[vi * 3 + 1]);
+              blockLights[vi] = sampleLightAt(
+                x + p[vi * 3] + n[0] * 0.5,
+                y + p[vi * 3 + 1] + n[1] * 0.5,
+                z + p[vi * 3 + 2] + n[2] * 0.5,
+              );
             }
           } else {
             const sky = skyAt(top, y + 0.5);
-            suns[0] = sky;
-            suns[1] = sky;
-            suns[2] = sky;
-            suns[3] = sky;
-            aos[0] = 1;
-            aos[1] = 1;
-            aos[2] = 1;
-            aos[3] = 1;
+            for (let vi = 0; vi < 4; vi += 1) {
+              suns[vi] = sky;
+              aos[vi] = 1;
+              blockLights[vi] = sampleLightAt(
+                x + p[vi * 3] + n[0] * 0.5,
+                y + p[vi * 3 + 1] + n[1] * 0.5,
+                z + p[vi * 3 + 2] + n[2] * 0.5,
+              );
+            }
           }
           const color = face.color;
           const plan = greedyPlan(face);
-          let light = -1;
+          let flatSky = -1;
+          let flatBlock = -1;
           if (plan) {
-            const l0 = aos[0] * suns[0];
+            const sky0 = aos[0] * suns[0];
+            const block0 = aos[0] * blockLights[0];
             let flat = true;
             for (let vi = 1; vi < 4; vi += 1) {
-              if (Math.abs(aos[vi] * suns[vi] - l0) > 1e-6) {
+              if (Math.abs(aos[vi] * suns[vi] - sky0) > 1e-6
+                || Math.abs(aos[vi] * blockLights[vi] - block0) > 1e-6) {
                 flat = false;
                 break;
               }
             }
-            if (flat) light = face.shade * l0;
+            if (flat) {
+              flatSky = face.shade * sky0;
+              flatBlock = face.shade * block0;
+            }
           }
-          if (plan && light >= 0) {
+          if (plan && flatSky >= 0) {
             const info = plan.info;
             const plane = (info.axis === 0 ? x : info.axis === 1 ? y : z) + info.planeLocal;
             const a = info.t1 === 0 ? x : info.t1 === 1 ? y : z;
@@ -853,9 +995,15 @@ export function buildChunkGeometry(
               byPlane.set(plane, bucket);
               bucketList.push(bucket);
             }
-            bucket.cells.set(greedyCellKey(a, b), { light });
+            bucket.cells.set(
+              greedyCellKey(a, b),
+              { sky: flatSky, block: flatBlock },
+            );
           } else {
-            pushTemplateQuad(layer, face, x, y, z, color[0], color[1], color[2], suns, aos);
+            pushTemplateQuad(
+              layer, face, x, y, z, color[0], color[1], color[2],
+              suns, blockLights, aos,
+            );
           }
         }
       }

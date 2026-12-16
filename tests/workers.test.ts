@@ -122,22 +122,31 @@ test('WorkerCore mesh matches the pure mesher and rejects malformed requests', (
   const blocks = new Uint16Array(PADDED_VOLUME);
   blocks[10 * PADDED_COLUMN + (5 + 1) * PADDED_SIZE + (5 + 1)] = ID.stone;
   blocks[10 * PADDED_COLUMN + (6 + 1) * PADDED_SIZE + (5 + 1)] = ID.dirt;
-  const input = { blocks, neighborMask: 1 << 4 };
+  const light = new Uint8Array(PADDED_VOLUME);
+  light[11 * PADDED_COLUMN + (5 + 1) * PADDED_SIZE + (5 + 1)] = 14;
+  const input = { blocks, neighborMask: 1 << 4, light };
   const direct = buildChunkGeometry(
-    { blocks: blocks.slice(), neighborMask: input.neighborMask },
+    { blocks: blocks.slice(), neighborMask: input.neighborMask, light: light.slice() },
     compileRenderTable(makeTable()),
   );
   const result = core.handle({ id: 7, type: 'mesh', input });
   assert.ok(result && result.response.type === 'mesh');
   if (!result || result.response.type !== 'mesh') return;
   assert.deepEqual(result.response.geometry, direct);
+  assert.ok(result.response.geometry.solid);
+  assert.ok(result.response.geometry.solid.lights.some((value, index) => index % 2 === 1 && value > 0));
   assert.equal(result.transfer.length, collectGeometryBuffers(direct).length);
-  assert.equal(result.transfer.length, 6);
+  assert.equal(result.transfer.length, 7);
 
   assert.throws(() => core.handle({
     id: 8,
     type: 'mesh',
     input: { blocks: new Uint16Array(10), neighborMask: 0 },
+  }));
+  assert.throws(() => core.handle({
+    id: 9,
+    type: 'mesh',
+    input: { blocks: new Uint16Array(PADDED_VOLUME), neighborMask: 0, light: new Uint8Array(10) },
   }));
 });
 
@@ -148,9 +157,10 @@ test('collectGeometryBuffers lists buffers of present layers only', () => {
     uvs: new Float32Array(2),
     rect: new Float32Array(4),
     colors: new Float32Array(3),
+    lights: new Float32Array(2),
     indices: new Uint32Array(1),
   };
-  assert.equal(collectGeometryBuffers({ solid: full, cutout: null, water: full }).length, 12);
+  assert.equal(collectGeometryBuffers({ solid: full, cutout: null, water: full }).length, 14);
   assert.equal(collectGeometryBuffers({ solid: null, cutout: null, water: null }).length, 0);
 });
 
@@ -213,12 +223,15 @@ test('GameWorkers transfers padded blocks and resolves mesh results', async () =
   const pool = new GameWorkers({ table, count: 1, createChannel: () => channel });
   const blocks = new Uint16Array(PADDED_VOLUME);
   blocks[6 * PADDED_COLUMN + (2 + 1) * PADDED_SIZE + (2 + 1)] = ID.stone;
-  const input = { blocks, neighborMask: 1 << 4 };
+  const light = new Uint8Array(PADDED_VOLUME);
+  light[6 * PADDED_COLUMN + (2 + 1) * PADDED_SIZE + (2 + 1)] = 14;
+  const input = { blocks, neighborMask: 1 << 4, light };
   const promise = pool.mesh(input);
   const meshPost = channel.posted[1];
   assert.equal(meshPost.message.type, 'mesh');
-  assert.equal(meshPost.transfer.length, 1);
+  assert.equal(meshPost.transfer.length, 2);
   assert.equal(meshPost.transfer[0], blocks.buffer);
+  assert.equal(meshPost.transfer[1], light.buffer);
 
   const geometry = { solid: null, cutout: null, water: null };
   channel.emit({ id: meshPost.message.id, type: 'mesh', geometry });

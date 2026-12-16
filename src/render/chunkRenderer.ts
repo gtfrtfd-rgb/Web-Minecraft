@@ -40,6 +40,8 @@ export class ChunkRenderer {
   readonly solidMaterial: THREE.MeshBasicMaterial;
   readonly cutoutMaterial: THREE.MeshBasicMaterial;
   readonly waterMaterial: THREE.MeshBasicMaterial;
+  readonly dayLightUniform: { value: number };
+  readonly torchColorUniform: { value: THREE.Color };
   private readonly versions: Map<string, number>;
   private readonly inFlight: Map<string, number>;
 
@@ -60,6 +62,9 @@ export class ChunkRenderer {
     this.versions = new Map();
     this.inFlight = new Map();
     this.light = 1;
+    this.dayLightUniform = { value: this.light };
+    // Linear RGB: a warm torch glow that keeps block textures readable.
+    this.torchColorUniform = { value: new THREE.Color().setRGB(1.0, 0.76, 0.46) };
 
     this.solidMaterial = new THREE.MeshBasicMaterial({
       map: atlas.texture,
@@ -89,14 +94,28 @@ export class ChunkRenderer {
 
   // Greedy quads repeat one atlas tile across several blocks. The shader wraps
   // tile-local UVs inside the per-vertex atlas rect instead of stretching it.
+  // Vertex color holds only block tint; the vec2 `light` attribute separates
+  // sky light (scaled by day/night) from warm block light (constant).
   private patchMaterial(material: THREE.MeshBasicMaterial): void {
+    const dayLight = this.dayLightUniform;
+    const torchColor = this.torchColorUniform;
     material.onBeforeCompile = (shader) => {
-      shader.vertexShader = `attribute vec4 atlasRect;\nvarying vec4 vAtlasRect;\n${shader.vertexShader}`;
+      shader.uniforms.uDayLight = dayLight;
+      shader.uniforms.uTorchColor = torchColor;
+      shader.vertexShader = `attribute vec4 atlasRect;
+attribute vec2 light;
+varying vec4 vAtlasRect;
+varying vec2 vLight;
+${shader.vertexShader}`;
       shader.vertexShader = shader.vertexShader.replace(
         '#include <uv_vertex>',
-        'vAtlasRect = atlasRect;\n#include <uv_vertex>',
+        'vAtlasRect = atlasRect;\nvLight = light;\n#include <uv_vertex>',
       );
-      shader.fragmentShader = `varying vec4 vAtlasRect;\n${shader.fragmentShader}`;
+      shader.fragmentShader = `uniform float uDayLight;
+uniform vec3 uTorchColor;
+varying vec4 vAtlasRect;
+varying vec2 vLight;
+${shader.fragmentShader}`;
       shader.fragmentShader = shader.fragmentShader.replace(
         '#include <map_fragment>',
         `#ifdef USE_MAP
@@ -104,6 +123,13 @@ export class ChunkRenderer {
           vec4 sampledDiffuseColor = texture2D( map, atlasUv );
           diffuseColor *= sampledDiffuseColor;
         #endif`,
+      );
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+        float skyLight = uDayLight * vLight.x;
+        float torchWeight = 1.0 - clamp(skyLight, 0.0, 1.0);
+        diffuseColor.rgb *= skyLight + uTorchColor * vLight.y * torchWeight;`,
       );
     };
     material.customProgramCacheKey = () => 'atlas-tile-repeat';
@@ -126,11 +152,9 @@ export class ChunkRenderer {
   }
 
   requestWithNeighbors(cx: number, cz: number): void {
-    this.request(cx, cz);
-    this.request(cx + 1, cz);
-    this.request(cx - 1, cz);
-    this.request(cx, cz + 1);
-    this.request(cx, cz - 1);
+    for (let dz = -1; dz <= 1; dz += 1) {
+      for (let dx = -1; dx <= 1; dx += 1) this.request(cx + dx, cz + dz);
+    }
   }
 
   private removeMeshes(cx: number, cz: number): void {
@@ -292,9 +316,7 @@ export class ChunkRenderer {
 
   setLight(light: number): void {
     this.light = light;
-    this.solidMaterial.color.setScalar(light);
-    this.cutoutMaterial.color.setScalar(light);
-    this.waterMaterial.color.setScalar(light);
+    this.dayLightUniform.value = light;
   }
 
   disposeAll(): void {

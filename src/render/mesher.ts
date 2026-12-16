@@ -12,6 +12,7 @@ import {
   compileRenderTable,
   createRenderTable,
   packChunkBlocks,
+  packChunkLight,
 } from './mesherCore.ts';
 import type {
   ChunkGeometryData,
@@ -35,6 +36,7 @@ export function geometryFromData(data: GeometryData | null): THREE.BufferGeometr
   geometry.setAttribute('uv', new THREE.BufferAttribute(data.uvs, 2));
   geometry.setAttribute('atlasRect', new THREE.BufferAttribute(data.rect, 4));
   geometry.setAttribute('color', new THREE.BufferAttribute(data.colors, 3));
+  geometry.setAttribute('light', new THREE.BufferAttribute(data.lights, 2));
   geometry.setIndex(new THREE.BufferAttribute(data.indices, 1));
   geometry.computeBoundingSphere();
   return geometry;
@@ -58,10 +60,19 @@ export class ChunkMesher {
   // Packs the chunk plus the one-block border of each loaded neighbor.
   snapshot(chunk: Chunk): ChunkMeshInput {
     const { cx, cz } = chunk;
-    return packChunkBlocks(
+    const blocks = packChunkBlocks(
       chunk.data,
       (dx, dz) => this.world.getChunk(cx + dx, cz + dz)?.data ?? null,
     );
+    const centerLight = this.world.getChunkLight(cx, cz) ?? new Uint8Array(chunk.data.length);
+    const light = packChunkLight(
+      centerLight,
+      (dx, dz) => {
+        const neighbor = this.world.getChunk(cx + dx, cz + dz);
+        return neighbor ? this.world.getChunkLight(neighbor.cx, neighbor.cz) : null;
+      },
+    );
+    return { ...blocks, light };
   }
 
   buildData(chunk: Chunk): ChunkGeometryData {

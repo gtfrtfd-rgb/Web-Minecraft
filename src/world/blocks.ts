@@ -16,6 +16,7 @@ interface BlockDef {
   unbreakable?: boolean;
   targetable?: boolean;
   replaceable?: boolean;
+  emission?: number;
 }
 
 export interface Block {
@@ -32,6 +33,7 @@ export interface Block {
   readonly unbreakable: boolean;
   readonly targetable: boolean;
   readonly replaceable: boolean;
+  readonly emission: number;
 }
 
 const DEFS: BlockDef[] = [
@@ -84,12 +86,12 @@ const DEFS: BlockDef[] = [
   { name: 'pumpkin', ru: 'Тыква' },
   { name: 'melon', ru: 'Арбуз' },
   { name: 'hay_block', ru: 'Сноп сена', state: { axis: 'y' } },
-  { name: 'glowstone', ru: 'Светокамень' },
+  { name: 'glowstone', ru: 'Светокамень', emission: 15 },
   { name: 'obsidian', ru: 'Обсидиан' },
   { name: 'snow_block', ru: 'Снег' },
   { name: 'moss_block', ru: 'Блок мха' },
   { name: 'mud', ru: 'Грязь' },
-  { name: 'torch', ru: 'Факел', opaque: false, solid: false, cutout: true },
+  { name: 'torch', ru: 'Факел', opaque: false, solid: false, cutout: true, emission: 14 },
   { name: 'short_grass', ru: 'Трава', tint: 0x91bd59, opaque: false, solid: false, cutout: true },
   { name: 'fern', ru: 'Папоротник', tint: 0x77ab2f, opaque: false, solid: false, cutout: true },
   { name: 'dandelion', ru: 'Одуванчик', opaque: false, solid: false, cutout: true },
@@ -118,6 +120,7 @@ export const BLOCKS: Block[] = DEFS.map((def, index) => ({
   unbreakable: def.unbreakable === true,
   targetable: def.targetable !== false,
   replaceable: def.replaceable === true,
+  emission: def.emission ?? 0,
 }));
 
 export const BLOCK_COUNT = BLOCKS.length;
@@ -133,13 +136,16 @@ export const BLOCK_BY_ID: ReadonlyArray<Block | null> = [null, ...BLOCKS];
 const OPAQUE = new Uint8Array(BLOCK_COUNT + 1);
 const SOLID = new Uint8Array(BLOCK_COUNT + 1);
 const LIQUID = new Uint8Array(BLOCK_COUNT + 1);
+const EMISSION = new Uint8Array(BLOCK_COUNT + 1);
 for (const block of BLOCKS) {
   OPAQUE[block.id] = block.opaque ? 1 : 0;
   SOLID[block.id] = block.solid ? 1 : 0;
   LIQUID[block.id] = block.liquid ? 1 : 0;
+  EMISSION[block.id] = block.emission;
 }
 
 export const isOpaque = (id: number): boolean => OPAQUE[id] === 1;
 export const isSolid = (id: number): boolean => SOLID[id] === 1;
 export const isLiquid = (id: number): boolean => LIQUID[id] === 1;
 export const isAir = (id: number): boolean => id === AIR;
+export const lightEmission = (id: number): number => EMISSION[id] ?? 0;

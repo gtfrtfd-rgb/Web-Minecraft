@@ -5,8 +5,8 @@ import { ID } from '../src/world/blocks.ts';
 import { CHUNK_SIZE, WORLD_HEIGHT } from '../src/world/chunk.ts';
 import {
   CHUNK_VOLUME, PADDED_COLUMN, PADDED_SIZE, PADDED_VOLUME,
-  buildChunkGeometry, compileRenderTable, createRenderTable, linearColor,
-  packChunkBlocks,
+  buildChunkGeometry, compileRenderTable, createRenderTable, lightBrightness,
+  linearColor, packChunkBlocks, packChunkLight,
 } from '../src/render/mesherCore.ts';
 import type {
   ChunkGeometryData, ChunkMeshInput, FaceTemplate, Point3, RenderTable,
@@ -52,7 +52,7 @@ function makeTable(extra: Array<[number, FaceTemplate[]]> = []): RenderTable {
   return createRenderTable(faces, WATER_RECT);
 }
 
-function padSet(blocks: Uint16Array, x: number, y: number, z: number, id: number): void {
+function padSet(blocks: Uint16Array | Uint8Array, x: number, y: number, z: number, id: number): void {
   blocks[y * PADDED_COLUMN + (z + 1) * PADDED_SIZE + (x + 1)] = id;
 }
 
@@ -325,4 +325,91 @@ test('tint applies only to faces marked with tintindex', () => {
   }
   assert.ok(sawTintedTop);
   assert.ok(sawPlainSide);
+});
+
+test('packChunkLight copies the center and loaded neighbor borders', () => {
+  const center = new Uint8Array(CHUNK_VOLUME);
+  center[(5 << 8) | (4 << 4) | 3] = 14;
+  const makeNeighbor = (x: number, y: number, z: number, level: number): Uint8Array => {
+    const data = new Uint8Array(CHUNK_VOLUME);
+    data[(y << 8) | (z << 4) | x] = level;
+    return data;
+  };
+  const east = makeNeighbor(0, 10, 3, 13);
+  const west = makeNeighbor(15, 7, 2, 12);
+  const north = makeNeighbor(4, 6, 15, 11);
+  const south = makeNeighbor(9, 8, 0, 10);
+  const neighbors: Record<string, Uint8Array | null> = {
+    '1,0': east, '-1,0': west, '0,-1': north, '0,1': south, '1,1': new Uint8Array(4),
+  };
+  const packed = packChunkLight(center, (dx, dz) => neighbors[`${dx},${dz}`] ?? null);
+  const at = (x: number, y: number, z: number): number =>
+    packed[y * PADDED_COLUMN + (z + 1) * PADDED_SIZE + (x + 1)];
+
+  assert.equal(packed.length, PADDED_VOLUME);
+  assert.equal(at(3, 5, 4), 14);
+  assert.equal(at(16, 10, 3), 13);
+  assert.equal(at(-1, 7, 2), 12);
+  assert.equal(at(4, 6, -1), 11);
+  assert.equal(at(9, 8, 16), 10);
+  assert.equal(at(16, 0, 16), 0);
+  assert.throws(() => packChunkLight(new Uint8Array(3), () => null));
+});
+
+test('vertex block light is smooth and kept separate from sky light and tint', () => {
+  const table = compileRenderTable(makeTable());
+  const blocks = new Uint16Array(PADDED_VOLUME);
+  padSet(blocks, 5, 10, 5, ID.stone);
+  padSet(blocks, 6, 10, 5, ID.stone);
+  padSet(blocks, 9, 10, 5, ID.stone);
+  const light = new Uint8Array(PADDED_VOLUME);
+  for (let z = 0; z < CHUNK_SIZE; z += 1) {
+    for (let x = 0; x < CHUNK_SIZE; x += 1) {
+      padSet(light, x, 11, z, Math.max(1, 14 - Math.abs(x - 5) - Math.abs(z - 5)));
+    }
+  }
+  const geometry = buildChunkGeometry({ blocks, neighborMask: 1 << 4, light }, table);
+  const solid = geometry.solid;
+  assert.ok(solid);
+  assert.equal(solid.lights.length, (solid.positions.length / 3) * 2);
+  assert.equal(lightBrightness(0), 0);
+  assert.ok(lightBrightness(14) > lightBrightness(10));
+  assert.ok(lightBrightness(14) < 1);
+
+  let maxNear = 0;
+  let maxFar = 0;
+  for (let v = 0; v < solid.positions.length / 3; v += 1) {
+    const ny: number = solid.normals[v * 3 + 1];
+    const sky: number = solid.lights[v * 2];
+    const block: number = solid.lights[v * 2 + 1];
+    assert.ok(sky > 0 && sky <= 1.06);
+    assert.ok(block >= 0 && block <= 1);
+    // Stone has no tint, so vertex color stays neutral.
+    assert.deepEqual(
+      [solid.colors[v * 3], solid.colors[v * 3 + 1], solid.colors[v * 3 + 2]],
+      [1, 1, 1],
+    );
+    if (ny < -0.99) assert.equal(block, 0);
+    if (ny > 0.99) {
+      const x = solid.positions[v * 3];
+      if (x >= 5 && x <= 7) maxNear = Math.max(maxNear, block);
+      if (x >= 9 && x <= 10) maxFar = Math.max(maxFar, block);
+    }
+  }
+  assert.ok(maxNear > 0.7, `expected bright light near the torch, got ${maxNear}`);
+  assert.ok(maxFar > 0.3 && maxFar < maxNear, `far block should be dimmer: ${maxFar}`);
+});
+
+test('without a light volume the mesher emits zero block light', () => {
+  const table = compileRenderTable(makeTable());
+  const blocks = new Uint16Array(PADDED_VOLUME);
+  padSet(blocks, 5, 10, 5, ID.stone);
+  const geometry = buildChunkGeometry(paddedInput(blocks), table);
+  assert.ok(geometry.solid);
+  for (let i = 1; i < geometry.solid.lights.length; i += 2) {
+    assert.equal(geometry.solid.lights[i], 0);
+  }
+  assert.throws(() => buildChunkGeometry(
+    { ...paddedInput(blocks), light: new Uint8Array(5) }, table,
+  ));
 });

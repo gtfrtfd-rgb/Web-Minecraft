@@ -48,6 +48,9 @@ test('visual flags match the block definitions', () => {
   const torch = BY_NAME.get('torch')!;
   assert.equal(torch.solid, false);
   assert.equal(torch.cutout, true);
+  assert.equal(torch.emission, 14);
+  assert.equal(BY_NAME.get('glowstone')!.emission, 15);
+  assert.equal(BY_NAME.get('stone')!.emission, 0);
 
   const water = BY_NAME.get('water')!;
   assert.equal(water.liquid, true);

@@ -2,6 +2,7 @@
 
 import { AIR, ID, isOpaque, isSolid } from './blocks.ts';
 import { CHUNK_SIZE, Chunk, WORLD_HEIGHT, chunkKey } from './chunk.ts';
+import { BlockLight } from './light.ts';
 const CHUNK_CELLS = CHUNK_SIZE * CHUNK_SIZE * WORLD_HEIGHT;
 
 export interface Vec3 {
@@ -24,12 +25,14 @@ export class World {
   readonly chunks: Map<string, Chunk>;
   // chunkKey -> Map<blockIndex, blockId>
   readonly edits: Map<string, Map<number, number>>;
+  readonly light: BlockLight;
 
   constructor(seed: number, terrain: TerrainLike, edits: BlockEdits = {}) {
     this.seed = seed;
     this.terrain = terrain;
     this.chunks = new Map();
     this.edits = new Map();
+    this.light = new BlockLight(this);
     this.importEdits(edits);
   }
 
@@ -88,6 +91,7 @@ export class World {
     this.applyEdits(key, chunk);
     chunk.generated = true;
     this.chunks.set(key, chunk);
+    this.light.chunkLoaded(cx, cz);
     return chunk;
   }
 
@@ -104,11 +108,36 @@ export class World {
     this.applyEdits(key, chunk);
     chunk.generated = true;
     this.chunks.set(key, chunk);
+    this.light.chunkLoaded(cx, cz);
     return chunk;
   }
 
-  unloadChunk(cx: number, cz: number): void {
-    this.chunks.delete(chunkKey(cx, cz));
+  // Returns true when the chunk was relit, meaning neighbors may need a remesh.
+  unloadChunk(cx: number, cz: number): boolean {
+    const key = chunkKey(cx, cz);
+    const existing = this.chunks.get(key);
+    if (!existing) return false;
+    let hadLight = false;
+    const light = this.light.dataFor(cx, cz);
+    if (light) {
+      for (let i = 0; i < light.length; i += 1) {
+        if (light[i]) {
+          hadLight = true;
+          break;
+        }
+      }
+    }
+    this.chunks.delete(key);
+    this.light.chunkUnloaded(cx, cz);
+    return hadLight;
+  }
+
+  getChunkLight(cx: number, cz: number): Uint8Array | null {
+    return this.light.dataFor(cx, cz);
+  }
+
+  getBlockLight(x: number, y: number, z: number): number {
+    return this.light.get(x, y, z);
   }
 
   // Block coordinates are integers; shifts keep negative chunks correct.
@@ -133,6 +162,7 @@ export class World {
     const lx = x & 15;
     const lz = z & 15;
     const index = (y << 8) | (lz << 4) | lx;
+    const oldId = chunk.data[index];
     chunk.data[index] = id;
 
     let bucket = this.edits.get(key);
@@ -141,6 +171,7 @@ export class World {
       this.edits.set(key, bucket);
     }
     bucket.set(index, id);
+    this.light.blockChanged(x, y, z, oldId ?? AIR, id);
     return true;
   }
 

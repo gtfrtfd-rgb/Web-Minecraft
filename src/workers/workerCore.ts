@@ -52,6 +52,10 @@ export class WorkerCore {
       if (!(input.blocks instanceof Uint16Array) || input.blocks.length !== PADDED_VOLUME) {
         throw new Error('Invalid padded chunk payload');
       }
+      if (input.light !== undefined
+        && (!(input.light instanceof Uint8Array) || input.light.length !== PADDED_VOLUME)) {
+        throw new Error('Invalid padded light payload');
+      }
       const geometry = buildChunkGeometry(input, this.table);
       return {
         response: { id: request.id, type: 'mesh', geometry },

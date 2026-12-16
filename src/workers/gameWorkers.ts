@@ -109,9 +109,11 @@ export class GameWorkers {
   }
 
   mesh(input: ChunkMeshInput): Promise<ChunkGeometryData> {
+    const transfer: Transferable[] = [input.blocks.buffer as ArrayBuffer];
+    if (input.light) transfer.push(input.light.buffer as ArrayBuffer);
     return this.submit<ChunkGeometryData>(
       (id) => ({ id, type: 'mesh', input }),
-      [input.blocks.buffer as ArrayBuffer],
+      transfer,
       (response) => (response.type === 'mesh' ? response.geometry : null),
     );
   }
