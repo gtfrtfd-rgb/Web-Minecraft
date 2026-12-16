@@ -42,6 +42,7 @@ src/game/config.ts        константы, хотбар, поиск мест�
 src/game/saveController.ts очередь сохранений без перезаписи старых снимков
 src/game/interactions.ts  ломание/установка/выбор блоков через raycast
 src/game/chunkStream.ts   подгрузка/выгрузка чанков вокруг игрока
+src/game/settings.ts      настройки игрока (localStorage, нормализация)
 src/game/initialWorld.ts  загрузка стартовых чанков (воркеры или запасной путь)
 src/workers/protocol.ts   сообщения main↔worker и transferable-буферы
 src/workers/workerCore.ts обработчик запросов: рельеф и меш без three
@@ -105,7 +106,7 @@ dist/                     сгенерированный JS + sourcemaps, рук
 
 ## Тесты
 
-- `npm test` должен давать 87/87.
+- `npm test` должен давать 90/90.
 - Тесты импортируют `../src/...( .ts )` и используют `node:assert/strict`.
 - Фиктивные миры/террейны делаются структурно: `raycast` принимает
   `RaycastWorld` (только `getBlockFast`), `World` принимает `TerrainLike`

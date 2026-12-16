@@ -285,40 +285,47 @@ body.touch-mode .desktop-only {
   justify-content: center;
   padding: 24px;
   background:
-    radial-gradient(circle at 50% 30%, rgba(48, 68, 96, 0.35), transparent 60%),
-    linear-gradient(rgba(4, 6, 9, 0.82), rgba(4, 6, 9, 0.92)),
+    radial-gradient(circle at 50% 26%, rgba(62, 88, 124, 0.42), transparent 62%),
+    linear-gradient(rgba(4, 6, 9, 0.8), rgba(4, 6, 9, 0.94)),
     url("assets/minecraft/textures/gui/menu_background.png") center / 96px repeat;
 }
 
 .overlay-card {
-  width: min(620px, 94vw);
+  width: min(640px, 94vw);
   max-height: 92vh;
   overflow-y: auto;
-  padding: 28px 32px 22px;
+  padding: 26px 32px 20px;
   text-align: center;
-  background: rgba(10, 13, 18, 0.78);
-  border: 2px solid rgba(255, 255, 255, 0.12);
-  box-shadow: 0 30px 90px rgba(0, 0, 0, 0.7), inset 0 0 60px rgba(0, 0, 0, 0.35);
+  background:
+    linear-gradient(rgba(12, 16, 22, 0.86), rgba(8, 11, 16, 0.9)),
+    url("assets/minecraft/textures/gui/menu_background.png") center / 96px repeat;
+  border: 2px solid #3d4653;
+  box-shadow: 0 0 0 2px #070a0e, 0 30px 90px rgba(0, 0, 0, 0.72), inset 0 0 60px rgba(0, 0, 0, 0.35);
   backdrop-filter: blur(5px);
 }
 
+.overlay-logo-wrap {
+  display: flex;
+  justify-content: center;
+}
+
 #overlay-logo {
-  width: min(380px, 72vw);
+  width: min(360px, 70vw);
   image-rendering: pixelated;
   filter: drop-shadow(0 6px 0 rgba(0, 0, 0, 0.45));
 }
 
 #overlay-title {
-  margin: 6px 0 2px;
-  font-size: 26px;
-  letter-spacing: 2px;
-  font-weight: 500;
+  margin: 8px 0 2px;
+  font-size: 25px;
+  letter-spacing: 2.5px;
+  font-weight: 600;
   color: #f7f7f7;
   text-shadow: 2px 2px 0 #000;
 }
 
 #overlay-status {
-  margin: 8px 0 14px;
+  margin: 8px 0 16px;
   font-size: 13px;
   color: #b9c6d6;
 }
@@ -338,37 +345,88 @@ body.touch-mode .desktop-only {
   transition: width 120ms linear;
 }
 
-#play-button {
+.overlay-menu {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  margin: 0 auto 6px;
+  width: min(300px, 80vw);
+}
+
+.menu-btn {
   pointer-events: auto;
-  min-width: 220px;
-  padding: 12px 26px;
+  padding: 11px 22px;
   font: inherit;
-  font-size: 16px;
-  letter-spacing: 1px;
-  color: #fff;
-  text-shadow: 2px 2px 0 rgba(0, 0, 0, 0.6);
-  background: linear-gradient(#7a7a7a, #565656);
-  border: 2px solid #111;
-  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.28), inset 0 -3px 0 rgba(0, 0, 0, 0.35);
+  font-size: 14px;
+  letter-spacing: 0.8px;
+  color: #e9f1fb;
+  text-shadow: 1px 1px 0 rgba(0, 0, 0, 0.65);
+  background: linear-gradient(rgba(74, 88, 106, 0.92), rgba(48, 58, 72, 0.94));
+  border: 2px solid #10141a;
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.16), inset 0 -3px 0 rgba(0, 0, 0, 0.35);
   cursor: pointer;
+  transition: background 100ms ease, border-color 100ms ease, transform 60ms ease;
 }
 
-#play-button:hover {
-  background: linear-gradient(#8a8a8a, #646464);
+.menu-btn:hover {
+  background: linear-gradient(rgba(88, 106, 128, 0.96), rgba(58, 71, 88, 0.96));
+  border-color: #1c2530;
 }
 
-#play-button:active {
+.menu-btn:active {
   transform: translateY(1px);
 }
 
+.menu-btn-primary {
+  padding: 13px 24px;
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: 1.2px;
+  color: #fff;
+  background: linear-gradient(#6fae52, #4b8238);
+  border-color: #14240f;
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.3), inset 0 -3px 0 rgba(0, 0, 0, 0.32);
+}
+
+.menu-btn-primary:hover {
+  background: linear-gradient(#7dbe5e, #558f40);
+  border-color: #1a2d13;
+}
+
+.menu-btn-ghost {
+  background: rgba(255, 255, 255, 0.05);
+  border-color: rgba(255, 255, 255, 0.16);
+  color: #c9d5e3;
+  box-shadow: none;
+}
+
+.menu-btn-ghost:hover {
+  background: rgba(255, 120, 120, 0.16);
+  border-color: rgba(255, 140, 140, 0.45);
+}
+
 .overlay-controls {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 6px 18px;
-  margin: 20px auto 6px;
-  max-width: 540px;
+  margin: 18px auto 4px;
+  max-width: 560px;
   text-align: left;
   font-size: 12px;
+}
+
+.overlay-controls h3 {
+  margin: 0 0 8px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 1.6px;
+  text-transform: uppercase;
+  color: #8ea2b8;
+  text-align: center;
+}
+
+.overlay-controls .controls-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px 14px;
 }
 
 .overlay-controls.touch-only {
@@ -376,10 +434,10 @@ body.touch-mode .desktop-only {
 }
 
 body.touch-mode .overlay-controls.touch-only {
-  display: grid;
+  display: block;
 }
 
-.overlay-controls div {
+.overlay-controls .controls-grid div {
   display: flex;
   justify-content: space-between;
   gap: 10px;
@@ -399,56 +457,109 @@ body.touch-mode .overlay-controls.touch-only {
   text-align: right;
 }
 
-#fullscreen-button {
-  display: block;
-  margin: 10px auto 0;
-  min-width: 220px;
-  padding: 9px 22px;
-  font: inherit;
-  font-size: 13px;
-  letter-spacing: 0.6px;
-  color: #e6eef8;
-  background: rgba(255, 255, 255, 0.08);
-  border: 2px solid rgba(255, 255, 255, 0.2);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
-  cursor: pointer;
+.settings-card {
+  width: min(560px, 94vw);
+  text-align: left;
+  padding: 26px 30px 22px;
 }
 
-#fullscreen-button:hover {
-  background: rgba(140, 190, 255, 0.18);
-  border-color: rgba(170, 215, 255, 0.55);
+.settings-card h2 {
+  margin: 0 0 4px;
+  font-size: 23px;
+  letter-spacing: 1.5px;
+  color: #f7f7f7;
+  text-shadow: 2px 2px 0 #000;
 }
 
-#fullscreen-button:active {
-  transform: translateY(1px);
-}
-
-#reset-button {
-  margin-top: 16px;
-  padding: 8px 18px;
-  font: inherit;
+.settings-note {
+  margin: 0 0 18px;
   font-size: 12px;
-  color: #d8e2ee;
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: #9fb0c3;
+}
+
+.settings-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.setting-row {
+  display: grid;
+  grid-template-columns: minmax(150px, 1.1fr) minmax(120px, 1.6fr) 66px;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  font-size: 13px;
+}
+
+.setting-name {
+  color: #e2ebf6;
+}
+
+.setting-row output {
+  font-family: "Consolas", ui-monospace, monospace;
+  font-size: 12px;
+  color: #b9d4f2;
+  text-align: right;
+}
+
+.setting-row input[type="range"] {
+  width: 100%;
+  accent-color: #6fae52;
   cursor: pointer;
 }
 
-#reset-button:hover {
-  background: rgba(255, 120, 120, 0.18);
-  border-color: rgba(255, 140, 140, 0.5);
+.setting-check {
+  grid-template-columns: 22px 1fr;
+}
+
+.setting-check input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  accent-color: #6fae52;
+  cursor: pointer;
+}
+
+.settings-actions {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 18px;
+}
+
+.settings-actions .menu-btn {
+  flex: 1;
 }
 
 .footer {
-  margin: 16px 0 0;
+  margin: 14px 0 0;
   font-size: 10px;
   letter-spacing: 0.4px;
   color: #6c7b8d;
 }
 
 @media (max-width: 620px) {
-  .overlay-controls {
+  .overlay-controls .controls-grid {
     grid-template-columns: 1fr;
+  }
+
+  .setting-row {
+    grid-template-columns: 1fr 64px;
+    gap: 6px 10px;
+  }
+
+  .setting-row .setting-name {
+    grid-column: 1 / -1;
+  }
+
+  .setting-check {
+    grid-template-columns: 22px 1fr;
+  }
+
+  .setting-check .setting-name {
+    grid-column: auto;
   }
 
   #hotbar {
@@ -625,6 +736,12 @@ body.touch-mode #hud {
   top: calc(66px + env(safe-area-inset-top));
   right: calc(156px + env(safe-area-inset-right));
   width: 64px;
+}
+
+#touch-debug {
+  top: calc(66px + env(safe-area-inset-top));
+  right: calc(228px + env(safe-area-inset-right));
+  width: 52px;
 }
 
 #touch-break {

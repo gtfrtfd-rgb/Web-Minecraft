@@ -90,6 +90,7 @@ export class TouchControls {
     const pause = button('II', 'touch-pause', 'touch-small touch-corner');
     const picker = button('Блоки', 'touch-picker', 'touch-small touch-picker');
     const fullscreen = button('Экран', 'touch-fullscreen', 'touch-small touch-fullscreen');
+    const debug = button('F3', 'touch-debug', 'touch-small touch-debug');
     const fly = button('Полёт', 'touch-fly', 'touch-small touch-fly');
     const sprint = button('Бег', 'touch-sprint', 'touch-small touch-sprint');
     const jump = button('↑', 'touch-jump', 'touch-jump');
@@ -145,6 +146,10 @@ export class TouchControls {
     bindTap(pause, () => callbacks.onPause?.());
     bindTap(picker, () => controls.callbacks.onTogglePicker?.());
     bindTap(fullscreen, () => callbacks.onToggleFullscreen?.());
+    bindTap(debug, () => {
+      debug.classList.toggle('active');
+      controls.callbacks.onToggleDebug?.();
+    });
     bindTap(fly, () => controls.callbacks.onToggleFly?.());
     bindTap(sprint, () => {
       this.sprint = !this.sprint;

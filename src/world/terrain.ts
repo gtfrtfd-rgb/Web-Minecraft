@@ -253,8 +253,8 @@ export class Terrain {
       if (localBiome === 'desert' || localBiome === 'mountain') continue;
       let type: TreeType = localBiome === 'snow' ? 'spruce' : 'oak';
       if (localBiome === 'forest') {
-        const roll = rand();
-        type = roll < 0.55 ? 'oak' : roll < 0.82 ? 'birch' : 'spruce';
+        // Spruce is a snow-biome tree; forests keep oak and birch only.
+        type = rand() < 0.62 ? 'oak' : 'birch';
       } else if (localBiome === 'plains') {
         type = rand() < 0.8 ? 'oak' : 'birch';
       }

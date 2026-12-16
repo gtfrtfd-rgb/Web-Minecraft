@@ -4,6 +4,10 @@ import { BLOCK_BY_ID } from '../world/blocks.ts';
 import type { Block } from '../world/blocks.ts';
 import type { TextureAtlas } from '../render/atlas.ts';
 import type { BlockIcon } from '../render/models.ts';
+import {
+  DEFAULT_SETTINGS, normalizeSettings,
+} from '../game/settings.ts';
+import type { GameSettings } from '../game/settings.ts';
 
 const ASSET_GUI = 'assets/minecraft/textures/gui/';
 
@@ -110,6 +114,7 @@ interface HudCallbacks {
   onPickerClose?: () => void;
   onHotbarSlot?: (index: number) => void;
   onToggleFullscreen?: () => void;
+  onSettingsChange?: (settings: GameSettings) => void;
 }
 
 interface HotbarSlot {
@@ -224,6 +229,18 @@ export class Hud {
   readonly loadingTitle: HTMLElement;
   readonly pickerClose: HTMLButtonElement;
   readonly fullscreenButton: HTMLButtonElement;
+  readonly menuCard: HTMLElement;
+  readonly settingsButton: HTMLButtonElement;
+  readonly settingsPanel: HTMLElement;
+  readonly settingsBack: HTMLButtonElement;
+  readonly settingsReset: HTMLButtonElement;
+  readonly settingSensitivity: HTMLInputElement;
+  readonly settingSensitivityValue: HTMLOutputElement;
+  readonly settingFov: HTMLInputElement;
+  readonly settingFovValue: HTMLOutputElement;
+  readonly settingRenderDistance: HTMLInputElement;
+  readonly settingRenderDistanceValue: HTMLOutputElement;
+  readonly settingInvertY: HTMLInputElement;
 
   readonly slots: HotbarSlot[];
   icons: Map<number, BlockIcon>;
@@ -238,6 +255,7 @@ export class Hud {
   onPickerClose: (() => void) | null = null;
   onHotbarSlot: ((index: number) => void) | null = null;
   onToggleFullscreen: (() => void) | null = null;
+  onSettingsChange: ((settings: GameSettings) => void) | null = null;
 
   constructor() {
     this.root = requireElement('hud');
@@ -260,6 +278,18 @@ export class Hud {
     this.loadingTitle = requireElement('overlay-title');
     this.pickerClose = requireElement<HTMLButtonElement>('picker-close');
     this.fullscreenButton = requireElement<HTMLButtonElement>('fullscreen-button');
+    this.menuCard = requireElement('overlay-menu-card');
+    this.settingsButton = requireElement<HTMLButtonElement>('settings-button');
+    this.settingsPanel = requireElement('settings-panel');
+    this.settingsBack = requireElement<HTMLButtonElement>('settings-back');
+    this.settingsReset = requireElement<HTMLButtonElement>('settings-reset');
+    this.settingSensitivity = requireElement<HTMLInputElement>('setting-sensitivity');
+    this.settingSensitivityValue = requireElement<HTMLOutputElement>('setting-sensitivity-value');
+    this.settingFov = requireElement<HTMLInputElement>('setting-fov');
+    this.settingFovValue = requireElement<HTMLOutputElement>('setting-fov-value');
+    this.settingRenderDistance = requireElement<HTMLInputElement>('setting-render-distance');
+    this.settingRenderDistanceValue = requireElement<HTMLOutputElement>('setting-render-distance-value');
+    this.settingInvertY = requireElement<HTMLInputElement>('setting-invert-y');
 
     this.slots = [];
     this.icons = new Map();
@@ -271,6 +301,7 @@ export class Hud {
     this.onSelectBlock = null;
     this.onHotbarSlot = null;
     this.onToggleFullscreen = null;
+    this.onSettingsChange = null;
   }
 
   init(
@@ -312,6 +343,20 @@ export class Hud {
     this.resetButton.addEventListener('click', () => {
       if (window.confirm('Удалить сохранение и начать новый мир?')) this.onReset?.();
     });
+    this.settingsButton.addEventListener('click', () => this.showSettings(true));
+    this.settingsBack.addEventListener('click', () => this.showSettings(false));
+    const emitSettings = (): void => {
+      this.updateSettingsOutputs();
+      this.onSettingsChange?.(this.readSettings());
+    };
+    for (const input of [this.settingSensitivity, this.settingFov, this.settingRenderDistance]) {
+      input.addEventListener('input', emitSettings);
+    }
+    this.settingInvertY.addEventListener('change', emitSettings);
+    this.settingsReset.addEventListener('click', () => {
+      this.applySettings(DEFAULT_SETTINGS);
+      this.onSettingsChange?.({ ...DEFAULT_SETTINGS });
+    });
     this.picker.addEventListener('click', (event) => {
       if (event.target === this.picker) this.onPickerClose?.();
     });
@@ -324,6 +369,39 @@ export class Hud {
     this.onPickerClose = callbacks.onPickerClose ?? null;
     this.onHotbarSlot = callbacks.onHotbarSlot ?? null;
     this.onToggleFullscreen = callbacks.onToggleFullscreen ?? null;
+    this.onSettingsChange = callbacks.onSettingsChange ?? null;
+  }
+
+  applySettings(settings: GameSettings): void {
+    this.settingSensitivity.value = String(settings.sensitivity);
+    this.settingFov.value = String(settings.fov);
+    this.settingRenderDistance.value = String(settings.renderDistance);
+    this.settingInvertY.checked = settings.invertY;
+    this.updateSettingsOutputs();
+  }
+
+  updateSettingsOutputs(): void {
+    this.settingSensitivityValue.textContent = `${Number(this.settingSensitivity.value).toFixed(1)}×`;
+    this.settingFovValue.textContent = `${Math.round(Number(this.settingFov.value))}°`;
+    this.settingRenderDistanceValue.textContent = `${Math.round(Number(this.settingRenderDistance.value))} чанк.`;
+  }
+
+  readSettings(): GameSettings {
+    return normalizeSettings({
+      sensitivity: Number(this.settingSensitivity.value),
+      fov: Number(this.settingFov.value),
+      renderDistance: Number(this.settingRenderDistance.value),
+      invertY: this.settingInvertY.checked,
+    });
+  }
+
+  showSettings(visible: boolean): void {
+    this.settingsPanel.classList.toggle('hidden', !visible);
+    this.menuCard.classList.toggle('hidden', visible);
+  }
+
+  isSettingsOpen(): boolean {
+    return !this.settingsPanel.classList.contains('hidden');
   }
 
   setFullscreen(active: boolean): void {
@@ -415,9 +493,12 @@ export class Hud {
     this.progressBar.style.width = `${Math.round(progress * 100)}%`;
     this.playButton.classList.add('hidden');
     this.fullscreenButton.classList.add('hidden');
+    this.settingsButton.classList.add('hidden');
     this.controlsList.classList.add('hidden');
     this.controlsListTouch.classList.add('hidden');
     this.resetButton.classList.add('hidden');
+    this.settingsPanel.classList.add('hidden');
+    this.menuCard.classList.remove('hidden');
   }
 
   showStart(paused: boolean): void {
@@ -429,15 +510,19 @@ export class Hud {
     this.progress.classList.add('hidden');
     this.playButton.classList.remove('hidden');
     this.playButton.textContent = paused ? 'Продолжить' : 'Играть';
-    this.playButton.classList.remove('hidden');
     this.fullscreenButton.classList.remove('hidden');
+    this.settingsButton.classList.remove('hidden');
     this.controlsList.classList.remove('hidden');
     this.controlsListTouch.classList.remove('hidden');
     this.resetButton.classList.remove('hidden');
+    this.settingsPanel.classList.add('hidden');
+    this.menuCard.classList.remove('hidden');
   }
 
   hideOverlay(): void {
     this.overlay.classList.add('hidden');
+    this.settingsPanel.classList.add('hidden');
+    this.menuCard.classList.remove('hidden');
   }
 
   togglePicker(force?: boolean): boolean {

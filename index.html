@@ -47,44 +47,86 @@
   </div>
 
   <div id="overlay">
-    <div class="overlay-card">
-      <img id="overlay-logo" src="assets/minecraft/textures/gui/title/minecraft.png" alt="Minecraft">
+    <div id="overlay-menu-card" class="overlay-card">
+      <div class="overlay-logo-wrap">
+        <img id="overlay-logo" src="assets/minecraft/textures/gui/title/minecraft.png" alt="Minecraft">
+      </div>
       <h1 id="overlay-title">Minecraft JS</h1>
       <p id="overlay-status">Загрузка...</p>
       <div id="progress" class="hidden">
         <div id="progress-bar"></div>
       </div>
-      <button id="play-button" type="button" class="hidden">Играть</button>
-      <button id="fullscreen-button" type="button" class="hidden">Во весь экран</button>
+      <div class="overlay-menu">
+        <button id="play-button" type="button" class="menu-btn menu-btn-primary hidden">Играть</button>
+        <button id="fullscreen-button" type="button" class="menu-btn hidden">Во весь экран</button>
+        <button id="settings-button" type="button" class="menu-btn hidden">Настройки</button>
+        <button id="reset-button" type="button" class="menu-btn menu-btn-ghost hidden">Новый мир</button>
+      </div>
       <div id="overlay-controls" class="overlay-controls desktop-only hidden">
-        <div><b>WASD / стрелки</b><span>движение</span></div>
-        <div><b>Пробел</b><span>прыжок / вверх</span></div>
-        <div><b>Shift</b><span>бег / вниз в полёте</span></div>
-        <div><b>ЛКМ</b><span>сломать блок</span></div>
-        <div><b>ПКМ</b><span>поставить блок</span></div>
-        <div><b>СКМ</b><span>выбрать блок</span></div>
-        <div><b>1–9 / колесо</b><span>слот хотбара</span></div>
-        <div><b>E</b><span>инвентарь блоков</span></div>
-        <div><b>F</b><span>полёт</span></div>
-        <div><b>F3</b><span>отладка</span></div>
-        <div><b>Esc</b><span>пауза</span></div>
-        <div><b>R</b><span>на точку спавна (в паузе)</span></div>
+        <h3>Управление</h3>
+        <div class="controls-grid">
+          <div><b>WASD / стрелки</b><span>движение</span></div>
+          <div><b>Пробел</b><span>прыжок / вверх</span></div>
+          <div><b>Shift</b><span>бег / вниз в полёте</span></div>
+          <div><b>ЛКМ</b><span>сломать блок</span></div>
+          <div><b>ПКМ</b><span>поставить блок</span></div>
+          <div><b>СКМ</b><span>выбрать блок</span></div>
+          <div><b>1–9 / колесо</b><span>слот хотбара</span></div>
+          <div><b>E</b><span>инвентарь блоков</span></div>
+          <div><b>F</b><span>полёт</span></div>
+          <div><b>F3</b><span>отладка</span></div>
+          <div><b>Esc</b><span>пауза</span></div>
+          <div><b>R</b><span>на точку спавна (в паузе)</span></div>
+        </div>
       </div>
       <div id="overlay-controls-touch" class="overlay-controls touch-only hidden">
-        <div><b>Левый стик</b><span>движение</span></div>
-        <div><b>Свайп справа</b><span>обзор</span></div>
-        <div><b>↑</b><span>прыжок / вверх</span></div>
-        <div><b>Копать</b><span>сломать блок</span></div>
-        <div><b>Ставить</b><span>поставить блок</span></div>
-        <div><b>Бег</b><span>переключить бег</span></div>
-        <div><b>Полёт</b><span>переключить полёт</span></div>
-        <div><b>Блоки</b><span>инвентарь блоков</span></div>
-        <div><b>Экран</b><span>полноэкранный режим</span></div>
-        <div><b>Слот хотбара</b><span>выбрать предмет</span></div>
-        <div><b>II</b><span>пауза</span></div>
+        <h3>Управление</h3>
+        <div class="controls-grid">
+          <div><b>Левый стик</b><span>движение</span></div>
+          <div><b>Свайп справа</b><span>обзор</span></div>
+          <div><b>↑</b><span>прыжок / вверх</span></div>
+          <div><b>Копать</b><span>сломать блок</span></div>
+          <div><b>Ставить</b><span>поставить блок</span></div>
+          <div><b>Бег</b><span>переключить бег</span></div>
+          <div><b>Полёт</b><span>переключить полёт</span></div>
+          <div><b>Блоки</b><span>инвентарь блоков</span></div>
+          <div><b>Экран</b><span>полноэкранный режим</span></div>
+          <div><b>F3</b><span>отладка</span></div>
+          <div><b>Слот хотбара</b><span>выбрать предмет</span></div>
+          <div><b>II</b><span>пауза</span></div>
+        </div>
       </div>
-      <button id="reset-button" type="button" class="ghost hidden">Новый мир</button>
       <p class="footer">Оригинальные ассеты Minecraft · three.js r187</p>
+    </div>
+
+    <div id="settings-panel" class="overlay-card settings-card hidden">
+      <h2>Настройки</h2>
+      <p class="settings-note">Применяются сразу и сохраняются на этом устройстве.</p>
+      <div class="settings-list">
+        <label class="setting-row">
+          <span class="setting-name">Чувствительность обзора</span>
+          <input id="setting-sensitivity" type="range" min="0.4" max="2.5" step="0.1" value="1">
+          <output id="setting-sensitivity-value" for="setting-sensitivity">1.0×</output>
+        </label>
+        <label class="setting-row">
+          <span class="setting-name">Угол обзора</span>
+          <input id="setting-fov" type="range" min="60" max="100" step="1" value="74">
+          <output id="setting-fov-value" for="setting-fov">74°</output>
+        </label>
+        <label class="setting-row">
+          <span class="setting-name">Дальность прорисовки</span>
+          <input id="setting-render-distance" type="range" min="3" max="8" step="1" value="6">
+          <output id="setting-render-distance-value" for="setting-render-distance">6 чанк.</output>
+        </label>
+        <label class="setting-row setting-check">
+          <input id="setting-invert-y" type="checkbox">
+          <span class="setting-name">Инвертировать обзор по вертикали</span>
+        </label>
+      </div>
+      <div class="settings-actions">
+        <button id="settings-back" type="button" class="menu-btn">Назад</button>
+        <button id="settings-reset" type="button" class="menu-btn menu-btn-ghost">Сбросить</button>
+      </div>
     </div>
   </div>
 

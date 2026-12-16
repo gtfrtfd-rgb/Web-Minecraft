@@ -22,8 +22,12 @@ import { clearGame, loadGame, saveGame } from '../world/save.ts';
 import type { SavedGame } from '../world/save.ts';
 import { GameWorkers } from '../workers/gameWorkers.ts';
 import {
-  RENDER_RADIUS, SAVE_INTERVAL, findSpawnArea, normalizeHotbar,
+  SAVE_INTERVAL, findSpawnArea, normalizeHotbar,
 } from './config.ts';
+import {
+  DEFAULT_SETTINGS, loadSettings, saveSettings,
+} from './settings.ts';
+import type { GameSettings } from './settings.ts';
 import { SaveController } from './saveController.ts';
 import { BlockInteractions } from './interactions.ts';
 import { ChunkStreamer } from './chunkStream.ts';
@@ -53,7 +57,11 @@ export async function startGame(hud: Hud): Promise<void> {
   const isTouch = new URLSearchParams(window.location.search).has('touch')
     || Controls.isTouchDevice();
   document.body.classList.toggle('touch-mode', isTouch);
-  const renderRadius = isTouch ? 4 : RENDER_RADIUS;
+  const defaultSettings = isTouch
+    ? { ...DEFAULT_SETTINGS, renderDistance: 4 }
+    : DEFAULT_SETTINGS;
+  let settings = loadSettings(defaultSettings);
+  const renderRadius = settings.renderDistance;
 
   const renderer = new THREE.WebGLRenderer({
     antialias: false,
@@ -68,7 +76,7 @@ export async function startGame(hud: Hud): Promise<void> {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x9ec7ff);
   const camera = new THREE.PerspectiveCamera(
-    74, window.innerWidth / window.innerHeight, 0.06, 1000,
+    settings.fov, window.innerWidth / window.innerHeight, 0.06, 1000,
   );
   camera.rotation.order = 'YXZ';
 
@@ -145,6 +153,7 @@ export async function startGame(hud: Hud): Promise<void> {
     const hotbar = normalizeHotbar(savedGame?.hotbar, savedGame?.selected);
     hud.init(atlas, BLOCKS as Block[], repository.icons, hotbar.ids);
     hud.setSelected(hotbar.selected);
+    hud.applySettings(settings);
 
     const highlight = new THREE.LineSegments(
       new THREE.EdgesGeometry(new THREE.BoxGeometry(1.002, 1.002, 1.002)),
@@ -278,6 +287,8 @@ export async function startGame(hud: Hud): Promise<void> {
         saveController.markDirty();
       },
     }, isTouch);
+    controls.sensitivity = settings.sensitivity;
+    controls.invertY = settings.invertY;
     controls.attach();
     if (isTouch) {
       touchControls = new TouchControls(controls, {
@@ -285,6 +296,27 @@ export async function startGame(hud: Hud): Promise<void> {
         onToggleFullscreen: toggleFullscreenMode,
       });
     }
+
+    const streamer = new ChunkStreamer({
+      world,
+      renderer: chunkRenderer,
+      radius: renderRadius,
+      generator: workers
+        ? { generate: (cx, cz) => workers.generate(seed, cx, cz) }
+        : null,
+      batchSize: workers ? Math.max(4, workers.workerCount * 2) : 2,
+    });
+
+    const applySettings = (next: GameSettings): void => {
+      settings = next;
+      controls.sensitivity = next.sensitivity;
+      controls.invertY = next.invertY;
+      camera.fov = next.fov;
+      camera.updateProjectionMatrix();
+      streamer.setRadius(next.renderDistance);
+      sky.setRenderDistance(next.renderDistance);
+      saveSettings(next);
+    };
 
     hud.setCallbacks({
       onPlay: () => {
@@ -318,16 +350,7 @@ export async function startGame(hud: Hud): Promise<void> {
         hud.setSelected(index);
       },
       onToggleFullscreen: toggleFullscreenMode,
-    });
-
-    const streamer = new ChunkStreamer({
-      world,
-      renderer: chunkRenderer,
-      radius: renderRadius,
-      generator: workers
-        ? { generate: (cx, cz) => workers.generate(seed, cx, cz) }
-        : null,
-      batchSize: workers ? Math.max(4, workers.workerCount * 2) : 2,
+      onSettingsChange: applySettings,
     });
 
     const onResize = (): void => {

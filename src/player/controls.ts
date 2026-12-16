@@ -40,6 +40,8 @@ export class Controls {
   readonly keys: Set<string>;
   locked: boolean;
   touchMode: boolean;
+  sensitivity: number;
+  invertY: boolean;
   breakHeld: boolean;
   placeHeld: boolean;
   breakTimer: number;
@@ -58,6 +60,8 @@ export class Controls {
     this.keys = new Set();
     this.locked = false;
     this.touchMode = touchMode;
+    this.sensitivity = 1;
+    this.invertY = false;
     this.breakHeld = false;
     this.placeHeld = false;
     this.breakTimer = 0;
@@ -137,8 +141,9 @@ export class Controls {
   }
 
   applyLook(dx: number, dy: number, sensitivity = SENSITIVITY): void {
-    this.player.yaw -= dx * sensitivity;
-    this.player.pitch -= dy * sensitivity;
+    const scale = sensitivity * this.sensitivity;
+    this.player.yaw -= dx * scale;
+    this.player.pitch -= dy * scale * (this.invertY ? -1 : 1);
     const limit = Math.PI / 2 - 0.01;
     this.player.pitch = Math.max(-limit, Math.min(limit, this.player.pitch));
   }

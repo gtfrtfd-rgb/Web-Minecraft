@@ -43,7 +43,7 @@ export function chunkOrder(centerCx: number, centerCz: number, radius: number): 
 export class ChunkStreamer {
   readonly world: World;
   readonly renderer: ChunkMeshTarget;
-  readonly radius: number;
+  radius: number;
   readonly generator: ChunkGenerator | null;
   readonly batchSize: number;
   readonly interval: number;
@@ -67,8 +67,11 @@ export class ChunkStreamer {
     this.centerCz = 0;
   }
 
-  update(dt: number, playerX: number, playerZ: number): void {
-    this.timer -= dt;
+  setRadius(radius: number): void {
+    this.radius = Math.max(1, Math.floor(radius));
+  }
+
+  update(dt: number, playerX: number, playerZ: number): void {    this.timer -= dt;
     if (this.timer > 0) return;
     this.timer = this.interval;
 

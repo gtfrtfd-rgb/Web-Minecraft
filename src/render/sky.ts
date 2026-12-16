@@ -60,7 +60,7 @@ const UNDERWATER = new THREE.Color(0x1c4f7a);
 
 export class SkySystem {
   readonly scene: THREE.Scene;
-  readonly renderDistanceChunks: number;
+  renderDistanceChunks: number;
   time: number;
   readonly cycleDuration: number;
   light: number;
@@ -135,6 +135,10 @@ export class SkySystem {
     this.moonSprite = null;
     this.clouds = null;
     this.surfaceBackground = new THREE.Color(0x9ec7ff);
+  }
+
+  setRenderDistance(chunks: number): void {
+    this.renderDistanceChunks = Math.max(1, Math.floor(chunks));
   }
 
   async load(): Promise<void> {

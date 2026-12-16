@@ -125,6 +125,39 @@ test('trees keep spacing and only grow on grass or snow', () => {
   }
 });
 
+test('spruce trees only grow in snow biomes', () => {
+  let forestTrees = 0;
+  let snowTrees = 0;
+  let spruces = 0;
+
+  for (const seed of [2, 3, 123456, 555936649]) {
+    const terrain = new Terrain(seed);
+    for (let cx = -10; cx <= 10; cx += 1) {
+      for (let cz = -10; cz <= 10; cz += 1) {
+        for (const tree of terrain.rawTreesInChunk(cx, cz)) {
+          const biome = terrain.biomeAt(tree.x, tree.z);
+          if (biome === 'forest') {
+            forestTrees += 1;
+            assert.notEqual(tree.type, 'spruce', `spruce in forest at ${tree.x},${tree.z}`);
+          }
+          if (biome === 'snow') {
+            snowTrees += 1;
+            assert.equal(tree.type, 'spruce', `non-spruce in snow at ${tree.x},${tree.z}`);
+          }
+          if (tree.type === 'spruce') {
+            spruces += 1;
+            assert.equal(biome, 'snow', `spruce outside snow at ${tree.x},${tree.z}`);
+          }
+        }
+      }
+    }
+  }
+
+  assert.ok(forestTrees > 0, 'sample must contain forest trees');
+  assert.ok(snowTrees > 0, 'sample must contain snow trees');
+  assert.ok(spruces > 0, 'sample must contain spruce trees');
+});
+
 test('beaches are sand and dry land has no stray clay or gravel', () => {
   for (const seed of [1, 555936649]) {
     const terrain = new Terrain(seed);
