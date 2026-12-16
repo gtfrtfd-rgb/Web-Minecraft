@@ -108,6 +108,7 @@ interface HudCallbacks {
   onReset?: () => void;
   onSelectBlock?: (id: number) => void;
   onPickerClose?: () => void;
+  onHotbarSlot?: (index: number) => void;
 }
 
 interface HotbarSlot {
@@ -217,8 +218,10 @@ export class Hud {
   readonly progressBar: HTMLElement;
   readonly playButton: HTMLButtonElement;
   readonly controlsList: HTMLElement;
+  readonly controlsListTouch: HTMLElement;
   readonly resetButton: HTMLButtonElement;
   readonly loadingTitle: HTMLElement;
+  readonly pickerClose: HTMLButtonElement;
 
   readonly slots: HotbarSlot[];
   icons: Map<number, BlockIcon>;
@@ -231,6 +234,7 @@ export class Hud {
   onPlay: (() => void) | null = null;
   onReset: (() => void) | null = null;
   onPickerClose: (() => void) | null = null;
+  onHotbarSlot: ((index: number) => void) | null = null;
 
   constructor() {
     this.root = requireElement('hud');
@@ -248,8 +252,10 @@ export class Hud {
     this.progressBar = requireElement('progress-bar');
     this.playButton = requireElement<HTMLButtonElement>('play-button');
     this.controlsList = requireElement('overlay-controls');
+    this.controlsListTouch = requireElement('overlay-controls-touch');
     this.resetButton = requireElement<HTMLButtonElement>('reset-button');
     this.loadingTitle = requireElement('overlay-title');
+    this.pickerClose = requireElement<HTMLButtonElement>('picker-close');
 
     this.slots = [];
     this.icons = new Map();
@@ -259,6 +265,7 @@ export class Hud {
     this.hotbarIds = [];
     this.toastTimer = 0;
     this.onSelectBlock = null;
+    this.onHotbarSlot = null;
   }
 
   init(
@@ -279,12 +286,20 @@ export class Hud {
       index.className = 'slot-index';
       index.textContent = String(i + 1);
       slot.appendChild(index);
+      slot.addEventListener('click', (event) => {
+        event.stopPropagation();
+        this.onHotbarSlot?.(i);
+      });
       this.hotbarSlots.appendChild(slot);
       this.slots.push({ root: slot, canvas });
     }
     this.setHotbar(initialHotbar, 0);
     this.buildPicker();
     this.playButton.addEventListener('click', () => this.onPlay?.());
+    this.pickerClose.addEventListener('click', (event) => {
+      event.stopPropagation();
+      this.onPickerClose?.();
+    });
     this.resetButton.addEventListener('click', () => {
       if (window.confirm('Удалить сохранение и начать новый мир?')) this.onReset?.();
     });
@@ -298,6 +313,7 @@ export class Hud {
     this.onReset = callbacks.onReset ?? null;
     this.onSelectBlock = callbacks.onSelectBlock ?? null;
     this.onPickerClose = callbacks.onPickerClose ?? null;
+    this.onHotbarSlot = callbacks.onHotbarSlot ?? null;
   }
 
   setHotbar(ids: number[], selected = this.selected): void {
@@ -385,6 +401,7 @@ export class Hud {
     this.progressBar.style.width = `${Math.round(progress * 100)}%`;
     this.playButton.classList.add('hidden');
     this.controlsList.classList.add('hidden');
+    this.controlsListTouch.classList.add('hidden');
     this.resetButton.classList.add('hidden');
   }
 
@@ -398,6 +415,7 @@ export class Hud {
     this.playButton.classList.remove('hidden');
     this.playButton.textContent = paused ? 'Продолжить' : 'Играть';
     this.controlsList.classList.remove('hidden');
+    this.controlsListTouch.classList.remove('hidden');
     this.resetButton.classList.remove('hidden');
   }
 

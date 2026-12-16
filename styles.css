@@ -200,12 +200,47 @@ body {
   color: #9fb0c3;
 }
 
+#picker-close {
+  padding: 7px 14px;
+  font: inherit;
+  font-size: 12px;
+  color: #dde7f2;
+  background: rgba(255, 255, 255, 0.08);
+  border: 2px solid rgba(255, 255, 255, 0.18);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+#picker-close:hover {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.picker-head-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.touch-only-text {
+  display: none;
+}
+
+body.touch-mode .touch-only-text {
+  display: inline;
+}
+
+body.touch-mode .desktop-only {
+  display: none !important;
+}
+
 #picker-grid {
   padding: 14px;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(116px, 1fr));
   gap: 8px;
   overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
 }
 
 .picker-item {
@@ -326,7 +361,7 @@ body {
   transform: translateY(1px);
 }
 
-#overlay-controls {
+.overlay-controls {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 6px 18px;
@@ -336,7 +371,15 @@ body {
   font-size: 12px;
 }
 
-#overlay-controls div {
+.overlay-controls.touch-only {
+  display: none;
+}
+
+body.touch-mode .overlay-controls.touch-only {
+  display: grid;
+}
+
+.overlay-controls div {
   display: flex;
   justify-content: space-between;
   gap: 10px;
@@ -345,13 +388,13 @@ body {
   border: 1px solid rgba(255, 255, 255, 0.05);
 }
 
-#overlay-controls b {
+.overlay-controls b {
   color: #e9f2ff;
   font-weight: 600;
   white-space: nowrap;
 }
 
-#overlay-controls span {
+.overlay-controls span {
   color: #9fb0c3;
   text-align: right;
 }
@@ -380,11 +423,268 @@ body {
 }
 
 @media (max-width: 620px) {
-  #overlay-controls {
+  .overlay-controls {
     grid-template-columns: 1fr;
   }
 
   #hotbar {
     transform: translateX(-50%) scale(0.86);
+  }
+
+  .overlay-card {
+    padding: 20px 16px 16px;
+  }
+}
+
+@media (max-width: 420px) {
+  #hotbar {
+    transform: translateX(-50%) scale(0.72);
+  }
+
+  #toast {
+    bottom: 60px;
+    font-size: 13px;
+  }
+}
+
+/* Touch controls and phone layout */
+
+body.touch-mode {
+  overscroll-behavior: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+body.touch-mode #game-canvas {
+  touch-action: none;
+}
+
+body.touch-mode #hotbar {
+  pointer-events: auto;
+}
+
+body.touch-mode .hotbar-slot {
+  cursor: pointer;
+}
+
+body.touch-mode #hud {
+  padding-top: env(safe-area-inset-top);
+  z-index: 30;
+}
+
+#touch-ui {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  pointer-events: none;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.touch-look {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 62%;
+  height: 100%;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.touch-stick {
+  position: absolute;
+  left: calc(18px + env(safe-area-inset-left));
+  bottom: calc(22px + env(safe-area-inset-bottom));
+  width: 132px;
+  height: 132px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.07);
+  border: 2px solid rgba(255, 255, 255, 0.2);
+  box-shadow: inset 0 0 24px rgba(0, 0, 0, 0.35);
+  pointer-events: auto;
+  touch-action: none;
+  backdrop-filter: blur(2px);
+}
+
+.touch-knob {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 56px;
+  height: 56px;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.24);
+  border: 2px solid rgba(255, 255, 255, 0.4);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+  pointer-events: none;
+}
+
+.touch-actions {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.touch-btn {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 8px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.3px;
+  line-height: 1;
+  color: #f2f6fb;
+  text-shadow: 1px 1px 0 rgba(0, 0, 0, 0.75);
+  background: rgba(18, 24, 32, 0.55);
+  border: 2px solid rgba(255, 255, 255, 0.24);
+  border-radius: 14px;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.35);
+  pointer-events: auto;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  backdrop-filter: blur(3px);
+}
+
+.touch-btn.pressed,
+.touch-btn:active {
+  background: rgba(120, 180, 255, 0.35);
+  border-color: rgba(190, 225, 255, 0.75);
+  transform: scale(0.96);
+}
+
+.touch-btn.active {
+  background: rgba(120, 200, 120, 0.35);
+  border-color: rgba(170, 240, 170, 0.75);
+}
+
+.touch-btn.touch-small {
+  width: 64px;
+  height: 42px;
+}
+
+#touch-pause {
+  top: calc(12px + env(safe-area-inset-top));
+  right: calc(12px + env(safe-area-inset-right));
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  font-size: 14px;
+  letter-spacing: 0;
+}
+
+#touch-picker {
+  top: calc(12px + env(safe-area-inset-top));
+  right: calc(66px + env(safe-area-inset-right));
+  width: 72px;
+}
+
+#touch-fly {
+  top: calc(66px + env(safe-area-inset-top));
+  right: calc(12px + env(safe-area-inset-right));
+  width: 64px;
+}
+
+#touch-sprint {
+  top: calc(66px + env(safe-area-inset-top));
+  right: calc(84px + env(safe-area-inset-right));
+  width: 64px;
+}
+
+#touch-break {
+  right: calc(16px + env(safe-area-inset-right));
+  bottom: calc(26px + env(safe-area-inset-bottom));
+  width: 86px;
+  height: 86px;
+  border-radius: 50%;
+  font-size: 13px;
+}
+
+#touch-place {
+  right: calc(112px + env(safe-area-inset-right));
+  bottom: calc(20px + env(safe-area-inset-bottom));
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+}
+
+#touch-jump {
+  right: calc(98px + env(safe-area-inset-right));
+  bottom: calc(102px + env(safe-area-inset-bottom));
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  font-size: 22px;
+}
+
+@media (orientation: portrait) and (max-width: 720px) {
+  body.touch-mode #hotbar {
+    bottom: 176px;
+    transform: translateX(-50%) scale(0.86);
+  }
+
+  body.touch-mode #toast {
+    bottom: 228px;
+  }
+}
+
+@media (orientation: portrait) and (max-width: 420px) {
+  body.touch-mode #hotbar {
+    transform: translateX(-50%) scale(0.72);
+  }
+
+  body.touch-mode #toast {
+    bottom: 212px;
+  }
+
+  .touch-stick {
+    width: 120px;
+    height: 120px;
+  }
+
+  #touch-break {
+    width: 78px;
+    height: 78px;
+  }
+
+  #touch-place {
+    right: calc(100px + env(safe-area-inset-right));
+    width: 66px;
+    height: 66px;
+  }
+
+  #touch-jump {
+    right: calc(88px + env(safe-area-inset-right));
+    width: 58px;
+    height: 58px;
+  }
+}
+
+@media (max-height: 460px) {
+  body.touch-mode #hotbar {
+    bottom: 8px;
+    transform: translateX(-50%) scale(0.72);
+  }
+
+  #overlay-logo {
+    width: min(220px, 44vw);
+  }
+
+  #overlay-title {
+    font-size: 20px;
+  }
+
+  .overlay-card {
+    padding: 14px 20px 12px;
+  }
+
+  .overlay-controls {
+    margin: 10px auto 4px;
   }
 }

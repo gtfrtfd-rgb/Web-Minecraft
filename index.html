@@ -2,7 +2,10 @@
 <html lang="ru">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="theme-color" content="#000000">
   <title>Minecraft JS</title>
   <link rel="stylesheet" href="./styles.css">
   <script type="importmap">
@@ -30,8 +33,14 @@
   <div id="picker" class="hidden">
     <div class="picker-panel">
       <div class="picker-head">
-        <h2>Блоки</h2>
-        <p>Клик — положить в выбранный слот · E — закрыть</p>
+        <div class="picker-head-row">
+          <h2>Блоки</h2>
+          <button id="picker-close" type="button">Закрыть</button>
+        </div>
+        <p>
+          <span class="desktop-only">Клик — положить в выбранный слот · E — закрыть</span>
+          <span class="touch-only-text">Нажми на блок — положить в выбранный слот</span>
+        </p>
       </div>
       <div id="picker-grid"></div>
     </div>
@@ -46,7 +55,7 @@
         <div id="progress-bar"></div>
       </div>
       <button id="play-button" type="button" class="hidden">Играть</button>
-      <div id="overlay-controls" class="hidden">
+      <div id="overlay-controls" class="overlay-controls desktop-only hidden">
         <div><b>WASD / стрелки</b><span>движение</span></div>
         <div><b>Пробел</b><span>прыжок / вверх</span></div>
         <div><b>Shift</b><span>бег / вниз в полёте</span></div>
@@ -59,6 +68,18 @@
         <div><b>F3</b><span>отладка</span></div>
         <div><b>Esc</b><span>пауза</span></div>
         <div><b>R</b><span>на точку спавна (в паузе)</span></div>
+      </div>
+      <div id="overlay-controls-touch" class="overlay-controls touch-only hidden">
+        <div><b>Левый стик</b><span>движение</span></div>
+        <div><b>Свайп справа</b><span>обзор</span></div>
+        <div><b>↑</b><span>прыжок / вверх</span></div>
+        <div><b>Копать</b><span>сломать блок</span></div>
+        <div><b>Ставить</b><span>поставить блок</span></div>
+        <div><b>Бег</b><span>переключить бег</span></div>
+        <div><b>Полёт</b><span>переключить полёт</span></div>
+        <div><b>Блоки</b><span>инвентарь блоков</span></div>
+        <div><b>Слот хотбара</b><span>выбрать предмет</span></div>
+        <div><b>II</b><span>пауза</span></div>
       </div>
       <button id="reset-button" type="button" class="ghost hidden">Новый мир</button>
       <p class="footer">Оригинальные ассеты Minecraft · three.js r187</p>

@@ -157,6 +157,39 @@ test('beaches are sand and dry land has no stray clay or gravel', () => {
   }
 });
 
+test('desert chunks grow cacti on sand in vertical stacks', () => {
+  let desertColumns = 0;
+  let cactusBlocks = 0;
+
+  for (const seed of [2, 3, 123456]) {
+    for (let cx = -4; cx <= 4; cx += 1) {
+      for (let cz = -4; cz <= 4; cz += 1) {
+        const { terrain, chunk } = generate(seed, cx, cz);
+        for (let z = 0; z < CHUNK_SIZE; z += 1) {
+          for (let x = 0; x < CHUNK_SIZE; x += 1) {
+            const wx = cx * CHUNK_SIZE + x;
+            const wz = cz * CHUNK_SIZE + z;
+            if (terrain.biomeAt(wx, wz) === 'desert') desertColumns += 1;
+            for (let y = 1; y < WORLD_HEIGHT; y += 1) {
+              if (chunk.get(x, y, z) !== ID.cactus) continue;
+              cactusBlocks += 1;
+              const below = chunk.get(x, y - 1, z);
+              assert.ok(
+                below === ID.cactus || below === ID.sand,
+                `cactus at ${wx},${y},${wz} sits on ${below}`,
+              );
+              assert.equal(terrain.biomeAt(wx, wz), 'desert');
+            }
+          }
+        }
+      }
+    }
+  }
+
+  assert.ok(desertColumns > 0, 'sample must contain desert columns');
+  assert.ok(cactusBlocks > 0, 'desert must grow cacti');
+});
+
 test('plant density stays low after the color pass', () => {
   const seed = 9001;
   const flowers = new Set([

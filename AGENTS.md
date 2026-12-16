@@ -22,7 +22,7 @@
 npm install          # один раз: типы и компилятор
 npm run build        # tsc -> dist/ (то, что грузит браузер)
 npm start            # build + статический сервер на http://localhost:8080
-npm test             # 83 автотеста, node --test по tests/**/*.test.ts
+npm test             # 86 автотестов, node --test по tests/**/*.test.ts
 npm run typecheck    # tsc --noEmit по src + tests
 npm run check        # typecheck + test
 ```
@@ -56,7 +56,8 @@ src/util/async.ts         runConcurrent — ограниченный парал�
 src/util/noise.ts         hash2i, mulberry32, noise2, fbm2, clamp, smoothstep
 src/player/constants.ts   PLAYER_WIDTH, PLAYER_HEIGHT, EYE_HEIGHT
 src/player/player.ts      физика, коллизии AABB, плавание, полёт
-src/player/controls.ts    клавиатура, мышь, pointer lock
+src/player/controls.ts    клавиатура, мышь, pointer lock, touch-режим
+src/player/touch.ts       сенсорное управление: стик, обзор, кнопки действий
 src/player/raycast.ts     DDA-рейкаст по вокселям
 src/render/atlas.ts       сборка атласа, подсветка прозрачных краёв кактуса
 src/render/models.ts      blockstates/модели, грани для мешера, иконки GUI
@@ -103,7 +104,7 @@ dist/                     сгенерированный JS + sourcemaps, рук
 
 ## Тесты
 
-- `npm test` должен давать 83/83.
+- `npm test` должен давать 86/86.
 - Тесты импортируют `../src/...( .ts )` и используют `node:assert/strict`.
 - Фиктивные миры/террейны делаются структурно: `raycast` принимает
   `RaycastWorld` (только `getBlockFast`), `World` принимает `TerrainLike`

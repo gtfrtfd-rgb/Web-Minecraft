@@ -14,6 +14,7 @@ import { ChunkRenderer } from '../render/chunkRenderer.ts';
 import { SkySystem } from '../render/sky.ts';
 import { Player } from '../player/player.ts';
 import { Controls } from '../player/controls.ts';
+import { TouchControls } from '../player/touch.ts';
 import { EYE_HEIGHT } from '../player/constants.ts';
 import { Hud } from '../ui/hud.ts';
 import { clearGame, loadGame, saveGame } from '../world/save.ts';
@@ -48,11 +49,16 @@ export async function startGame(hud: Hud): Promise<void> {
   if (!app) throw new Error('Missing #app container');
   hud.showLoading('Загрузка моделей...', 0.03);
 
+  const isTouch = new URLSearchParams(window.location.search).has('touch')
+    || Controls.isTouchDevice();
+  document.body.classList.toggle('touch-mode', isTouch);
+  const renderRadius = isTouch ? 4 : RENDER_RADIUS;
+
   const renderer = new THREE.WebGLRenderer({
     antialias: false,
     powerPreference: 'high-performance',
   });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, isTouch ? 1.5 : 2));
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.domElement.id = 'game-canvas';
@@ -85,7 +91,7 @@ export async function startGame(hud: Hud): Promise<void> {
   });
   repository.build(BLOCKS);
 
-  const sky = new SkySystem(scene, RENDER_RADIUS);
+  const sky = new SkySystem(scene, renderRadius);
   const skyReady = sky.load();
   const mesher = new ChunkMesher(world, repository, atlas);
   const workers = createWorkers(mesher.table);
@@ -106,7 +112,7 @@ export async function startGame(hud: Hud): Promise<void> {
       seed,
       centerCx,
       centerCz,
-      radius: RENDER_RADIUS,
+      radius: renderRadius,
       renderer: chunkRenderer,
       generator: workers
         ? { workerCount: workers.workerCount, generate: (s, cx, cz) => workers.generate(s, cx, cz) }
@@ -201,10 +207,12 @@ export async function startGame(hud: Hud): Promise<void> {
       onSave: () => saveController.markDirty(),
     });
 
+    let touchControls: TouchControls | null = null;
     const openPicker = (): void => {
       pickerOpen = true;
       hud.setPickerVisible(true);
       hud.hideOverlay();
+      touchControls?.setVisible(false);
       controls.exitPointerLock();
     };
 
@@ -233,6 +241,7 @@ export async function startGame(hud: Hud): Promise<void> {
           hud.showStart(true);
           void saveNow();
         }
+        touchControls?.setVisible(locked && !pickerOpen);
       },
       onBreak: () => { interactions.breakBlock(); },
       onPlace: () => { interactions.placeBlock(); },
@@ -263,12 +272,21 @@ export async function startGame(hud: Hud): Promise<void> {
         player.velocity.set(0, 0, 0);
         saveController.markDirty();
       },
-    });
+    }, isTouch);
     controls.attach();
+    if (isTouch) {
+      touchControls = new TouchControls(controls, {
+        onPause: () => { controls.stopTouch(); },
+      });
+    }
 
     hud.setCallbacks({
       onPlay: () => {
         hud.hideOverlay();
+        if (isTouch) {
+          controls.startTouch();
+          return;
+        }
         controls.requestPointerLock();
         window.setTimeout(() => {
           if (!controls.locked) hud.showStart(true);
@@ -289,23 +307,33 @@ export async function startGame(hud: Hud): Promise<void> {
         closePicker(true);
       },
       onPickerClose: () => closePicker(true),
+      onHotbarSlot: (index) => {
+        if (!controls.locked) return;
+        hud.setSelected(index);
+      },
     });
 
     const streamer = new ChunkStreamer({
       world,
       renderer: chunkRenderer,
-      radius: RENDER_RADIUS,
+      radius: renderRadius,
       generator: workers
         ? { generate: (cx, cz) => workers.generate(seed, cx, cz) }
         : null,
       batchSize: workers ? Math.max(4, workers.workerCount * 2) : 2,
     });
 
-    window.addEventListener('resize', () => {
-      camera.aspect = window.innerWidth / window.innerHeight;
+    const onResize = (): void => {
+      const width = Math.max(1, window.innerWidth);
+      const height = Math.max(1, window.innerHeight);
+      camera.aspect = width / height;
       camera.updateProjectionMatrix();
-      renderer.setSize(window.innerWidth, window.innerHeight);
-    });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, isTouch ? 1.5 : 2));
+      renderer.setSize(width, height);
+    };
+    window.addEventListener('resize', onResize);
+    window.addEventListener('orientationchange', () => window.setTimeout(onResize, 120));
+    window.visualViewport?.addEventListener('resize', onResize);
     const saveOnHide = (): void => {
       if (ready) void saveNow();
     };
@@ -392,7 +420,7 @@ export async function startGame(hud: Hud): Promise<void> {
       window.__mcjs = {
         THREE, scene, camera, renderer, world, terrain, player, controls, hud,
         sky, chunkRenderer, mesher, atlas, repository, seed, markDirty, saveNow,
-        workers, streamer, interactions, saveController, ID, BLOCKS,
+        workers, streamer, interactions, saveController, touchControls, ID, BLOCKS,
       };
     }
     hud.showStart(false);

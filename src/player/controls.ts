@@ -20,14 +20,26 @@ export interface ControlsCallbacks {
   onToggleDebug?: () => void;
   onTogglePicker?: () => void;
   onRespawn?: () => void;
+  onPause?: () => void;
 }
 
 export class Controls {
+  static isTouchDevice(): boolean {
+    if (typeof window === 'undefined') return false;
+    const coarse = typeof window.matchMedia === 'function'
+      && window.matchMedia('(pointer: coarse)').matches;
+    const noHover = typeof window.matchMedia === 'function'
+      && window.matchMedia('(hover: none)').matches;
+    const touchPoints = typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0;
+    return (coarse || (noHover && touchPoints));
+  }
+
   readonly canvas: HTMLElement;
   readonly player: ControlsPlayer;
   readonly callbacks: ControlsCallbacks;
   readonly keys: Set<string>;
   locked: boolean;
+  touchMode: boolean;
   breakHeld: boolean;
   placeHeld: boolean;
   breakTimer: number;
@@ -37,12 +49,15 @@ export class Controls {
   onContextMenu: (event: Event) => void;
   onBlur: () => void;
 
-  constructor(canvas: HTMLElement, player: ControlsPlayer, callbacks: ControlsCallbacks) {
+  constructor(
+    canvas: HTMLElement, player: ControlsPlayer, callbacks: ControlsCallbacks, touchMode = false,
+  ) {
     this.canvas = canvas;
     this.player = player;
     this.callbacks = callbacks;
     this.keys = new Set();
     this.locked = false;
+    this.touchMode = touchMode;
     this.breakHeld = false;
     this.placeHeld = false;
     this.breakTimer = 0;
@@ -73,6 +88,10 @@ export class Controls {
   }
 
   requestPointerLock(): void {
+    if (this.touchMode) {
+      this.startTouch();
+      return;
+    }
     const canvas = this.canvas as HTMLElement & {
       requestPointerLock?: (options?: { unadjustedMovement?: boolean }) => Promise<void> | undefined;
     };
@@ -96,7 +115,52 @@ export class Controls {
   }
 
   exitPointerLock(): void {
+    if (this.touchMode) {
+      this.stopTouch();
+      return;
+    }
     if (document.pointerLockElement) document.exitPointerLock();
+  }
+
+  startTouch(): void {
+    this.touchMode = true;
+    if (this.locked) return;
+    this.locked = true;
+    this.callbacks.onLockChange?.(true);
+  }
+
+  stopTouch(): void {
+    this.clearKeys();
+    if (!this.locked) return;
+    this.locked = false;
+    this.callbacks.onLockChange?.(false);
+  }
+
+  applyLook(dx: number, dy: number, sensitivity = SENSITIVITY): void {
+    this.player.yaw -= dx * sensitivity;
+    this.player.pitch -= dy * sensitivity;
+    const limit = Math.PI / 2 - 0.01;
+    this.player.pitch = Math.max(-limit, Math.min(limit, this.player.pitch));
+  }
+
+  pressBreak(): void {
+    this.breakHeld = true;
+    this.breakTimer = BREAK_DELAY;
+    this.callbacks.onBreak?.();
+  }
+
+  releaseBreak(): void {
+    this.breakHeld = false;
+  }
+
+  pressPlace(): void {
+    this.placeHeld = true;
+    this.placeTimer = PLACE_DELAY;
+    this.callbacks.onPlace?.();
+  }
+
+  releasePlace(): void {
+    this.placeHeld = false;
   }
 
   clearKeys(): void {
@@ -106,6 +170,7 @@ export class Controls {
   }
 
   onLockChange(): void {
+    if (this.touchMode) return;
     this.locked = document.pointerLockElement === this.canvas;
     if (!this.locked) this.clearKeys();
     this.callbacks.onLockChange?.(this.locked);
@@ -136,15 +201,12 @@ export class Controls {
   }
 
   onMouseMove(event: MouseEvent): void {
-    if (!this.locked || !this.enabled) return;
-    this.player.yaw -= event.movementX * SENSITIVITY;
-    this.player.pitch -= event.movementY * SENSITIVITY;
-    const limit = Math.PI / 2 - 0.01;
-    this.player.pitch = Math.max(-limit, Math.min(limit, this.player.pitch));
+    if (this.touchMode || !this.locked || !this.enabled) return;
+    this.applyLook(event.movementX, event.movementY);
   }
 
   onMouseDown(event: MouseEvent): void {
-    if (!this.locked || !this.enabled) return;
+    if (this.touchMode || !this.locked || !this.enabled) return;
     if (event.button === 0) {
       this.breakHeld = true;
       this.breakTimer = BREAK_DELAY;
@@ -165,7 +227,7 @@ export class Controls {
   }
 
   onWheel(event: WheelEvent): void {
-    if (!this.locked) return;
+    if (this.touchMode || !this.locked) return;
     event.preventDefault();
     this.callbacks.onScroll?.(event.deltaY > 0 ? 1 : -1);
   }

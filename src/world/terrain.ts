@@ -371,21 +371,36 @@ export class Terrain {
         const y = heights[z * CHUNK_SIZE + x] + 1;
         if (y <= SEA_LEVEL || y >= WORLD_HEIGHT - 2) continue;
         const ground = chunk.get(x, y - 1, z);
-        if (ground !== ID.grass_block) continue;
         const wx = baseX + x;
         const wz = baseZ + z;
         const biome = this.biomeAt(wx, wz);
-        const roll = rand();
 
         if (biome === 'desert') {
-          if (roll < 0.006) {
-            const height = 1 + Math.floor(rand() * 3);
-            for (let i = 0; i < height && y + i < WORLD_HEIGHT; i += 1) {
-              chunk.set(x, y + i, z, ID.cactus);
+          // Desert columns are sand, not grass, so cacti must be handled
+          // before the grass-only gate below. Hash by column so cactus
+          // placement does not shift the shared plant RNG sequence.
+          if (ground !== ID.sand || chunk.get(x, y, z) !== AIR) continue;
+          if (hash2i(wx, wz, this.seed + 97) >= 0.02) continue;
+          let crowded = false;
+          for (let dz = -1; dz <= 1 && !crowded; dz += 1) {
+            for (let dx = -1; dx <= 1; dx += 1) {
+              if (dx === 0 && dz === 0) continue;
+              if (chunk.get(x + dx, y, z + dz) === ID.cactus) {
+                crowded = true;
+                break;
+              }
             }
+          }
+          if (crowded) continue;
+          const cactusHeight = 1 + Math.floor(hash2i(wx, wz, this.seed + 98) * 3);
+          for (let i = 0; i < cactusHeight && y + i < WORLD_HEIGHT; i += 1) {
+            chunk.set(x, y + i, z, ID.cactus);
           }
           continue;
         }
+
+        if (ground !== ID.grass_block) continue;
+        const roll = rand();
         if (chunk.get(x, y, z) !== AIR) continue;
 
         if (roll < 0.09) {
