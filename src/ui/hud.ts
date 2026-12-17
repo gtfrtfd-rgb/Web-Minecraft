@@ -526,7 +526,7 @@ export class Hud {
 
   showLoading(text: string, progress: number): void {
     this.overlay.classList.remove('hidden');
-    this.loadingTitle.textContent = 'Minecraft JS';
+    this.loadingTitle.textContent = 'Web-Minecraft';
     this.overlayStatus.textContent = text;
     this.progress.classList.remove('hidden');
     this.progressBar.style.width = `${Math.round(progress * 100)}%`;
@@ -552,7 +552,7 @@ export class Hud {
     }
     this.pauseCard.classList.add('hidden');
     this.menuCard.classList.remove('hidden');
-    this.loadingTitle.textContent = 'Minecraft JS';
+    this.loadingTitle.textContent = 'Web-Minecraft';
     this.overlayStatus.textContent = 'Выживи, построй, накопай.';
     this.playButton.classList.remove('hidden');
     this.playButton.textContent = 'Играть';

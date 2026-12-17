@@ -430,7 +430,7 @@ export async function startGame(hud: Hud): Promise<void> {
           hudTimer = 0.25;
           const px = player.position;
           hud.setDebug([
-            'Minecraft JS · F3',
+            'Web-Minecraft · F3',
             `XYZ: ${px.x.toFixed(1)} / ${px.y.toFixed(1)} / ${px.z.toFixed(1)}`,
             `Чанк: ${Math.floor(px.x / 16)}, ${Math.floor(px.z / 16)}`,
             `FPS: ${fps}`,

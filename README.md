@@ -1,10 +1,10 @@
-# Minecraft JS
+# Web-Minecraft
 
-Небольшой воксельный «майнкрафт» на three.js, собранный на оригинальных ассетах из папки `assets/minecraft` (текстуры, blockstates, модели блоков, элементы интерфейса).
+Небольшой Minecraft на  three.js, собранный на оригинальных ассетах из папки `assets/minecraft` (текстуры, blockstates, модели блоков, элементы интерфейса).
 
-[![CI](https://github.com/gtfrtfd-rgb/minecraft-js/actions/workflows/ci.yml/badge.svg)](https://github.com/gtfrtfd-rgb/minecraft-js/actions/workflows/ci.yml)
+[![CI](https://github.com/gtfrtfd-rgb/Web-Minecraft/actions/workflows/ci.yml/badge.svg)](https://github.com/gtfrtfd-rgb/Web-Minecraft/actions/workflows/ci.yml)
 
-Играть онлайн: [gtfrtfd-rgb.github.io/minecraft-js](https://gtfrtfd-rgb.github.io/minecraft-js).
+Играть онлайн: [gtfrtfd-rgb.github.io/Web-Minecraft](https://gtfrtfd-rgb.github.io/minecraft-js).
 
 ## Запуск
 

@@ -55,5 +55,5 @@ const server = http.createServer((request, response) => {
 });
 
 server.listen(PORT, () => {
-  console.log(`Minecraft JS: http://localhost:${PORT}`);
+  console.log(`Web-Minecraft: http://localhost:${PORT}`);
 });
