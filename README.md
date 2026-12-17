@@ -79,7 +79,7 @@ npm run check
 ## Структура
 
 ```
-index.html            каркас страницы, importmap three r187, вход dist/main.js
+index.html            каркас страницы, importmap three, вход dist/main.js
 styles.css            интерфейс
 serve.js              статический сервер
 tsconfig.json         проверка типов (src + tests)
