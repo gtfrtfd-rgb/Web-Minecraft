@@ -1,6 +1,6 @@
 # Web-Minecraft
 
-Небольшой Minecraft на  three.js, собранный на оригинальных ассетах из папки `assets/minecraft` (текстуры, blockstates, модели блоков, элементы интерфейса).
+Небольшой Minecraft на three.js, собранный на оригинальных ассетах из папки `assets/minecraft` (текстуры, blockstates, модели блоков, элементы интерфейса).
 
 [![CI](https://github.com/gtfrtfd-rgb/Web-Minecraft/actions/workflows/ci.yml/badge.svg)](https://github.com/gtfrtfd-rgb/Web-Minecraft/actions/workflows/ci.yml)
 

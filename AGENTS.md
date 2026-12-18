@@ -10,7 +10,7 @@
 
 Стек:
 
-- TypeScript 5.9, исходники в `src/**/*.ts`.
+- TypeScript 7.0, исходники в `src/**/*.ts`.
 - Node.js 24 (нужен встроенный запуск `.ts` через type stripping).
 - three.js r187 подключается в браузере через importmap с CDN.
 - Своя статика без зависимостей: `serve.js`.
