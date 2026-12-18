@@ -319,18 +319,6 @@ ${shader.fragmentShader}`;
     this.dayLightUniform.value = light;
   }
 
-  disposeAll(): void {
-    for (const key of this.meshes.keys()) {
-      const comma = key.indexOf(',');
-      const cx = Number(key.slice(0, comma));
-      const cz = Number(key.slice(comma + 1));
-      this.removeMeshes(cx, cz);
-    }
-    for (const key of this.inFlight.keys()) this.bump(key);
-    this.inFlight.clear();
-    this.dirty.clear();
-  }
-
   count(): number {
     return this.meshes.size;
   }

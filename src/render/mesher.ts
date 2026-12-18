@@ -44,14 +44,12 @@ export function geometryFromData(data: GeometryData | null): THREE.BufferGeometr
 
 export class ChunkMesher {
   readonly world: World;
-  readonly repository: ModelRepository;
   readonly atlas: TextureAtlas;
   readonly table: RenderTable;
   readonly compiled: CompiledRenderTable;
 
   constructor(world: World, repository: ModelRepository, atlas: TextureAtlas) {
     this.world = world;
-    this.repository = repository;
     this.atlas = atlas;
     this.table = createRenderTable(repository.faces, atlas.rect('block/water_still'));
     this.compiled = compileRenderTable(this.table);

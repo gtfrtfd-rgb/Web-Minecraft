@@ -8,7 +8,7 @@ import type { TerrainLike } from '../src/world/world.ts';
 import { ChunkStreamer, chunkOrder } from '../src/game/chunkStream.ts';
 import type { ChunkMeshTarget } from '../src/game/chunkStream.ts';
 import { loadInitialWorld } from '../src/game/initialWorld.ts';
-import type { InitialGenerator, InitialRenderer } from '../src/game/initialWorld.ts';
+import type { InitialGenerator } from '../src/game/initialWorld.ts';
 
 class FlatTerrain implements TerrainLike {
   generate(chunk: Chunk): void {

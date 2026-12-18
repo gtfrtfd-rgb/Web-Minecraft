@@ -171,7 +171,7 @@ export class World {
       this.edits.set(key, bucket);
     }
     bucket.set(index, id);
-    this.light.blockChanged(x, y, z, oldId ?? AIR, id);
+    this.light.blockChanged(x, z, oldId ?? AIR, id);
     return true;
   }
 

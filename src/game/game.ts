@@ -164,7 +164,6 @@ export async function startGame(hud: Hud): Promise<void> {
     let pickerOpen = false;
     let debugVisible = false;
     let ready = false;
-    let streamTimer = 0;
     let hudTimer = 0;
     let fpsFrames = 0;
     let fpsTime = 0;
@@ -193,7 +192,7 @@ export async function startGame(hud: Hud): Promise<void> {
       }),
     });
     const saveNow = (): Promise<void> => saveController.saveNow();
-    const markDirty = (x: number, y: number, z: number): void => {
+    const markDirty = (x: number, _y: number, z: number): void => {
       const cx = Math.floor(x / 16);
       const cz = Math.floor(z / 16);
       // Geometry changes touch the nearest chunks; light from a placed or

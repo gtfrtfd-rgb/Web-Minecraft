@@ -4,7 +4,6 @@ import { BLOCK_BY_ID, ID } from '../world/blocks.ts';
 import { SEA_LEVEL } from '../world/terrain.ts';
 import type { Biome, Terrain } from '../world/terrain.ts';
 
-export const RENDER_RADIUS = 6;
 export const SAVE_INTERVAL = 3;
 export const DEFAULT_HOTBAR = [
   ID.grass_block, ID.dirt, ID.stone, ID.cobblestone, ID.oak_log,

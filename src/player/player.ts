@@ -6,7 +6,6 @@ import { EYE_HEIGHT, PLAYER_HEIGHT, PLAYER_WIDTH } from './constants.ts';
 import type { Vec3 } from '../world/world.ts';
 import type { World } from '../world/world.ts';
 
-export { EYE_HEIGHT, PLAYER_HEIGHT, PLAYER_WIDTH } from './constants.ts';
 const GRAVITY = 32;
 const JUMP_SPEED = 8.96;
 const WALK_SPEED = 4.4;
@@ -58,18 +57,6 @@ export class Player {
     this.coyote = 0;
     this.jumpBuffer = 0;
     this.jumpWasHeld = false;
-  }
-
-  get eyePosition(): THREE.Vector3 {
-    return new THREE.Vector3(
-      this.position.x,
-      this.position.y + EYE_HEIGHT,
-      this.position.z,
-    );
-  }
-
-  get r(): number {
-    return PLAYER_WIDTH;
   }
 
   toggleFly(): void {

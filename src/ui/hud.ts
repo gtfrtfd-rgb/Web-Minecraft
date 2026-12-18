@@ -9,8 +9,6 @@ import {
 } from '../game/settings.ts';
 import type { GameSettings } from '../game/settings.ts';
 
-const ASSET_GUI = 'assets/minecraft/textures/gui/';
-
 interface Crop {
   source: HTMLCanvasElement;
   x: number;
@@ -211,7 +209,6 @@ function requireElement<T extends HTMLElement>(id: string): T {
 
 export class Hud {
   readonly root: HTMLElement;
-  readonly hotbar: HTMLElement;
   readonly hotbarSlots: HTMLElement;
   readonly selection: HTMLElement;
   readonly toast: HTMLElement;
@@ -268,7 +265,6 @@ export class Hud {
 
   constructor() {
     this.root = requireElement('hud');
-    this.hotbar = requireElement('hotbar');
     this.hotbarSlots = requireElement('hotbar-slots');
     this.selection = requireElement('hotbar-selection');
     this.toast = requireElement('toast');
@@ -437,10 +433,6 @@ export class Hud {
     else this.menuCard.classList.remove('hidden');
   }
 
-  isSettingsOpen(): boolean {
-    return !this.settingsPanel.classList.contains('hidden');
-  }
-
   setFullscreen(active: boolean): void {
     const label = active ? 'Выйти из полного экрана' : 'Во весь экран';
     this.fullscreenButton.textContent = label;
@@ -570,12 +562,6 @@ export class Hud {
     this.menuCard.classList.remove('hidden');
   }
 
-  togglePicker(force?: boolean): boolean {
-    const visible = force ?? this.picker.classList.contains('hidden');
-    this.picker.classList.toggle('hidden', !visible);
-    return visible;
-  }
-
   setPickerVisible(visible: boolean): void {
     this.picker.classList.toggle('hidden', !visible);
   }
@@ -591,10 +577,4 @@ export class Hud {
   setUnderwater(value: boolean): void {
     this.waterTint.classList.toggle('hidden', !value);
   }
-
-  setCameraOverlay(blocked: boolean): void {
-    this.hotbar.style.opacity = blocked ? '0.35' : '1';
-  }
 }
-
-export { drawIcon };

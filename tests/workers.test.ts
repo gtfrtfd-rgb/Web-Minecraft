@@ -5,7 +5,7 @@ import { ID } from '../src/world/blocks.ts';
 import { Chunk } from '../src/world/chunk.ts';
 import { Terrain } from '../src/world/terrain.ts';
 import {
-  CHUNK_VOLUME, PADDED_COLUMN, PADDED_SIZE, PADDED_VOLUME,
+  PADDED_COLUMN, PADDED_SIZE, PADDED_VOLUME,
   buildChunkGeometry, compileRenderTable, createRenderTable,
 } from '../src/render/mesherCore.ts';
 import type {
@@ -259,7 +259,6 @@ test('GameWorkers rejects error responses and fails over after a worker error', 
   await assert.rejects(failing, /boom/);
 
   const pending = pool.generate(1, 1, 1);
-  const pendingJob = channels[0].posted[2].message;
   channels[0].fail(new Error('channel died'));
   await assert.rejects(pending, /Worker failed/);
 

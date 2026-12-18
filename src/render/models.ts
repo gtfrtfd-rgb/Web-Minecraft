@@ -581,12 +581,4 @@ export class ModelRepository {
       this.icons.set(block.id, icon);
     }
   }
-
-  facesFor(id: number): FaceTemplate[] {
-    return this.faces.get(id) ?? [];
-  }
-
-  iconFor(id: number): BlockIcon {
-    return this.icons.get(id) ?? { type: 'flat', tex: { key: 'block/stone', tint: null } };
-  }
 }

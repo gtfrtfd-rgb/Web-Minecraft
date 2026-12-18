@@ -125,7 +125,7 @@ export class BlockLight {
   }
 
   // Only opacity and emission changes can alter the light field.
-  blockChanged(x: number, y: number, z: number, oldId: number, newId: number): void {
+  blockChanged(x: number, z: number, oldId: number, newId: number): void {
     if (oldId === newId) return;
     if (lightEmission(oldId) === lightEmission(newId) && isOpaque(oldId) === isOpaque(newId)) {
       return;
