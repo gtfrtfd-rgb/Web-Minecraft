@@ -58,18 +58,17 @@ export class ChunkMesher {
   // Packs the chunk plus the one-block border of each loaded neighbor.
   snapshot(chunk: Chunk): ChunkMeshInput {
     const { cx, cz } = chunk;
+    const neighborChunk = (dx: number, dz: number) =>
+      this.world.getChunk(cx + dx, cz + dz);
     const blocks = packChunkBlocks(
       chunk.data,
-      (dx, dz) => this.world.getChunk(cx + dx, cz + dz)?.data ?? null,
+      (dx, dz) => neighborChunk(dx, dz)?.data ?? null,
     );
     const centerLight = this.world.getChunkLight(cx, cz) ?? new Uint8Array(chunk.data.length);
-    const light = packChunkLight(
-      centerLight,
-      (dx, dz) => {
-        const neighbor = this.world.getChunk(cx + dx, cz + dz);
-        return neighbor ? this.world.getChunkLight(neighbor.cx, neighbor.cz) : null;
-      },
-    );
+    const light = packChunkLight(centerLight, (dx, dz) => {
+      const neighbor = neighborChunk(dx, dz);
+      return neighbor ? this.world.getChunkLight(neighbor.cx, neighbor.cz) : null;
+    });
     return { ...blocks, light };
   }
 

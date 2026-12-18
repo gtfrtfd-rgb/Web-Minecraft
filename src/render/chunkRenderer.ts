@@ -4,6 +4,7 @@
 
 import * as THREE from 'three';
 import { chunkKey } from '../world/chunk.ts';
+import type { Chunk } from '../world/chunk.ts';
 import { geometryFromData } from './mesher.ts';
 import type { ChunkMesher } from './mesher.ts';
 import type { TextureAtlas } from './atlas.ts';
@@ -223,6 +224,17 @@ ${shader.fragmentShader}`;
     const chunk = this.world.getChunk(cx, cz);
     if (!chunk) return;
     this.inFlight.set(key, version);
+    await this.meshWithFallback(cx, cz, key, version, chunk, dispatcher);
+  }
+
+  private async meshWithFallback(
+    cx: number,
+    cz: number,
+    key: string,
+    version: number,
+    chunk: Chunk,
+    dispatcher: MeshDispatcher,
+  ): Promise<void> {
     try {
       const data = await dispatcher.mesh(this.mesher.snapshot(chunk));
       if (this.version(key) !== version || !this.world.getChunk(cx, cz)) return;
@@ -260,24 +272,7 @@ ${shader.fragmentShader}`;
     const version = this.bump(key);
     this.dirty.delete(key);
     this.inFlight.set(key, version);
-    void (async () => {
-      try {
-        const data = await dispatcher.mesh(this.mesher.snapshot(chunk));
-        if (this.version(key) !== version || !this.world.getChunk(cx, cz)) return;
-        this.removeMeshes(cx, cz);
-        this.attach(cx, cz, data);
-      } catch (error) {
-        if (this.version(key) !== version) return;
-        console.warn('Chunk mesh worker failed, rebuilding on main thread', error);
-        const current = this.world.getChunk(cx, cz);
-        if (!current) return;
-        const data = this.mesher.buildData(current);
-        this.removeMeshes(cx, cz);
-        this.attach(cx, cz, data);
-      } finally {
-        if (this.inFlight.get(key) === version) this.inFlight.delete(key);
-      }
-    })();
+    void this.meshWithFallback(cx, cz, key, version, chunk, dispatcher);
   }
 
   process(centerX: number, centerZ: number, budgetMs = 6): number {

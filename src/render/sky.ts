@@ -2,6 +2,7 @@
 
 import * as THREE from 'three';
 import { fogRange } from '../game/config.ts';
+import { configurePixelTexture } from './texture.ts';
 
 const TEX = 'assets/minecraft/textures/environment/';
 
@@ -9,13 +10,7 @@ function loadTexture(path: string): Promise<THREE.Texture | null> {
   return new Promise((resolve) => {
     new THREE.TextureLoader().load(
       path,
-      (texture) => {
-        texture.colorSpace = THREE.SRGBColorSpace;
-        texture.magFilter = THREE.NearestFilter;
-        texture.minFilter = THREE.NearestFilter;
-        texture.generateMipmaps = false;
-        resolve(texture);
-      },
+      (texture) => resolve(configurePixelTexture(texture)),
       undefined,
       () => resolve(null),
     );
@@ -42,12 +37,7 @@ function maskMoonTexture(texture: THREE.Texture | null): THREE.Texture | null {
     if (brightest <= MOON_BLACK_CUTOFF) data[i + 3] = 0;
   }
   ctx.putImageData(pixels, 0, 0);
-  const masked = new THREE.CanvasTexture(canvas);
-  masked.colorSpace = THREE.SRGBColorSpace;
-  masked.magFilter = THREE.NearestFilter;
-  masked.minFilter = THREE.NearestFilter;
-  masked.generateMipmaps = false;
-  return masked;
+  return configurePixelTexture(new THREE.CanvasTexture(canvas));
 }
 
 const NIGHT_TOP = new THREE.Color(0x05070f);
@@ -141,6 +131,20 @@ export class SkySystem {
     this.renderDistanceChunks = Math.max(1, Math.floor(chunks));
   }
 
+  private addSprite(texture: THREE.Texture, scale: number, additive: boolean): THREE.Sprite {
+    const material = new THREE.SpriteMaterial({
+      map: texture,
+      transparent: true,
+      depthWrite: false,
+      fog: false,
+    });
+    if (additive) material.blending = THREE.AdditiveBlending;
+    const sprite = new THREE.Sprite(material);
+    sprite.scale.set(scale, scale, 1);
+    this.group.add(sprite);
+    return sprite;
+  }
+
   async load(): Promise<void> {
     const [sunTexture, moonTextureRaw, cloudTexture] = await Promise.all([
       loadTexture(`${TEX}celestial/sun.png`),
@@ -149,27 +153,8 @@ export class SkySystem {
     ]);
     const moonTexture = moonTextureRaw ? maskMoonTexture(moonTextureRaw) : null;
 
-    if (sunTexture) {
-      this.sunSprite = new THREE.Sprite(new THREE.SpriteMaterial({
-        map: sunTexture,
-        transparent: true,
-        depthWrite: false,
-        fog: false,
-        blending: THREE.AdditiveBlending,
-      }));
-      this.sunSprite.scale.set(48, 48, 1);
-      this.group.add(this.sunSprite);
-    }
-    if (moonTexture) {
-      this.moonSprite = new THREE.Sprite(new THREE.SpriteMaterial({
-        map: moonTexture,
-        transparent: true,
-        depthWrite: false,
-        fog: false,
-      }));
-      this.moonSprite.scale.set(34, 34, 1);
-      this.group.add(this.moonSprite);
-    }
+    if (sunTexture) this.sunSprite = this.addSprite(sunTexture, 48, true);
+    if (moonTexture) this.moonSprite = this.addSprite(moonTexture, 34, false);
 
     const positions = new Float32Array(420 * 3);
     for (let i = 0; i < 420; i += 1) {

@@ -92,23 +92,14 @@ export class ChunkStreamer {
       }
     }
 
-    const missing: ChunkOrderEntry[] = [];
-    for (let dz = -this.radius; dz <= this.radius; dz += 1) {
-      for (let dx = -this.radius; dx <= this.radius; dx += 1) {
-        const cx = pcx + dx;
-        const cz = pcz + dz;
-        if (this.world.hasChunk(cx, cz) || this.pending.has(chunkKey(cx, cz))) continue;
-        missing.push({ cx, cz, dist: dx * dx + dz * dz });
-      }
-    }
-    missing.sort((a, b) => a.dist - b.dist);
+    const missing = chunkOrder(pcx, pcz, this.radius).filter(({ cx, cz }) =>
+      !this.world.hasChunk(cx, cz) && !this.pending.has(chunkKey(cx, cz)));
     const batch = missing.slice(0, this.batchSize);
 
     if (!this.generator) {
       for (const { cx, cz } of batch) {
         this.world.ensureChunk(cx, cz);
-        this.renderer.requestWithNeighbors(cx, cz);
-        this.onReady?.(cx, cz);
+        this.notifyReady(cx, cz);
       }
       return;
     }
@@ -124,6 +115,15 @@ export class ChunkStreamer {
       && Math.abs(cz - this.centerCz) <= keepRadius;
   }
 
+  private stale(cx: number, cz: number): boolean {
+    return !this.withinKeepRadius(cx, cz) || this.world.hasChunk(cx, cz);
+  }
+
+  private notifyReady(cx: number, cz: number): void {
+    this.renderer.requestWithNeighbors(cx, cz);
+    this.onReady?.(cx, cz);
+  }
+
   private async generateOne(cx: number, cz: number): Promise<void> {
     const key = chunkKey(cx, cz);
     const generator = this.generator;
@@ -131,16 +131,14 @@ export class ChunkStreamer {
     this.pending.add(key);
     try {
       const data = await generator.generate(cx, cz);
-      if (!this.withinKeepRadius(cx, cz) || this.world.hasChunk(cx, cz)) return;
+      if (this.stale(cx, cz)) return;
       this.world.insertGeneratedChunk(cx, cz, data);
-      this.renderer.requestWithNeighbors(cx, cz);
-      this.onReady?.(cx, cz);
+      this.notifyReady(cx, cz);
     } catch (error) {
       console.warn('Chunk generation worker failed, falling back to main thread', error);
-      if (!this.withinKeepRadius(cx, cz) || this.world.hasChunk(cx, cz)) return;
+      if (this.stale(cx, cz)) return;
       this.world.ensureChunk(cx, cz);
-      this.renderer.requestWithNeighbors(cx, cz);
-      this.onReady?.(cx, cz);
+      this.notifyReady(cx, cz);
     } finally {
       this.pending.delete(key);
     }

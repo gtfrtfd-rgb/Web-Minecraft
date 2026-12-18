@@ -33,8 +33,7 @@ export interface CompiledFace extends FaceTemplate {
   color: Point3;
 }
 
-export interface RenderTable {
-  faces: Array<FaceTemplate[] | null>;
+interface RenderTableBase {
   opaque: Uint8Array;
   cutout: Uint8Array;
   cullSame: Uint8Array;
@@ -44,15 +43,12 @@ export interface RenderTable {
   waterId: number;
 }
 
-export interface CompiledRenderTable {
+export interface RenderTable extends RenderTableBase {
+  faces: Array<FaceTemplate[] | null>;
+}
+
+export interface CompiledRenderTable extends RenderTableBase {
   faces: Array<CompiledFace[] | null>;
-  opaque: Uint8Array;
-  cutout: Uint8Array;
-  cullSame: Uint8Array;
-  colors: Float32Array;
-  waterColor: Point3;
-  waterRect: AtlasRectLike;
-  waterId: number;
 }
 
 export interface ChunkMeshInput {
@@ -236,16 +232,20 @@ export function createRenderTable(
   };
 }
 
+type PaddedArray = Uint16Array | Uint8Array;
+
 // Copies the center chunk and the one-block border of its eight neighbors into
-// a padded volume. Missing neighbors stay air and clear their mask bit.
-export function packChunkBlocks(
-  center: Uint16Array,
-  neighbor: (dx: number, dz: number) => Uint16Array | null,
-): ChunkMeshInput {
+// a padded volume. Missing neighbors stay zero and clear their mask bit.
+function packPaddedVolume<T extends PaddedArray>(
+  center: T,
+  neighbor: (dx: number, dz: number) => T | null,
+  create: () => T,
+  label: string,
+): { data: T; neighborMask: number } {
   if (center.length !== CHUNK_VOLUME) {
-    throw new Error(`Center chunk has ${center.length} cells, expected ${CHUNK_VOLUME}`);
+    throw new Error(`${label} has ${center.length} cells, expected ${CHUNK_VOLUME}`);
   }
-  const arrays: Array<Uint16Array | null> = new Array(9).fill(null);
+  const arrays: Array<T | null> = new Array(9).fill(null);
   arrays[4] = center;
   let neighborMask = 1 << 4;
   for (let dz = -1; dz <= 1; dz += 1) {
@@ -253,18 +253,19 @@ export function packChunkBlocks(
       if (dx === 0 && dz === 0) continue;
       const data = neighbor(dx, dz);
       if (data && data.length === CHUNK_VOLUME) {
-        arrays[(dz + 1) * 3 + (dx + 1)] = data;
-        neighborMask |= 1 << ((dz + 1) * 3 + (dx + 1));
+        const index = (dz + 1) * 3 + (dx + 1);
+        arrays[index] = data;
+        neighborMask |= 1 << index;
       }
     }
   }
 
-  const blocks = new Uint16Array(PADDED_VOLUME);
+  const padded = create();
   for (let y = 0; y < WORLD_HEIGHT; y += 1) {
     const srcY = y << 8;
     const dstY = y * PADDED_COLUMN;
     for (let z = 0; z < CHUNK_SIZE; z += 1) {
-      blocks.set(
+      padded.set(
         center.subarray(srcY + (z << 4), srcY + (z << 4) + CHUNK_SIZE),
         dstY + (z + 1) * PADDED_SIZE + 1,
       );
@@ -280,11 +281,21 @@ export function packChunkBlocks(
         if (!data) continue;
         const nx = lx - dx * CHUNK_SIZE;
         const nz = lz - dz * CHUNK_SIZE;
-        blocks[dstY + gz * PADDED_SIZE + gx] = data[(y << 8) | (nz << 4) | nx];
+        padded[dstY + gz * PADDED_SIZE + gx] = data[(y << 8) | (nz << 4) | nx];
       }
     }
   }
-  return { blocks, neighborMask };
+  return { data: padded, neighborMask };
+}
+
+export function packChunkBlocks(
+  center: Uint16Array,
+  neighbor: (dx: number, dz: number) => Uint16Array | null,
+): ChunkMeshInput {
+  const packed = packPaddedVolume(
+    center, neighbor, () => new Uint16Array(PADDED_VOLUME), 'Center chunk',
+  );
+  return { blocks: packed.data, neighborMask: packed.neighborMask };
 }
 
 // Packs a padded block-light volume the same way as packChunkBlocks.
@@ -293,44 +304,9 @@ export function packChunkLight(
   center: Uint8Array,
   neighbor: (dx: number, dz: number) => Uint8Array | null,
 ): Uint8Array {
-  if (center.length !== CHUNK_VOLUME) {
-    throw new Error(`Center chunk light has ${center.length} cells, expected ${CHUNK_VOLUME}`);
-  }
-  const arrays: Array<Uint8Array | null> = new Array(9).fill(null);
-  arrays[4] = center;
-  for (let dz = -1; dz <= 1; dz += 1) {
-    for (let dx = -1; dx <= 1; dx += 1) {
-      if (dx === 0 && dz === 0) continue;
-      const data = neighbor(dx, dz);
-      if (data && data.length === CHUNK_VOLUME) arrays[(dz + 1) * 3 + (dx + 1)] = data;
-    }
-  }
-  const light = new Uint8Array(PADDED_VOLUME);
-  for (let y = 0; y < WORLD_HEIGHT; y += 1) {
-    const srcY = y << 8;
-    const dstY = y * PADDED_COLUMN;
-    for (let z = 0; z < CHUNK_SIZE; z += 1) {
-      light.set(
-        center.subarray(srcY + (z << 4), srcY + (z << 4) + CHUNK_SIZE),
-        dstY + (z + 1) * PADDED_SIZE + 1,
-      );
-    }
-    for (let gz = 0; gz < PADDED_SIZE; gz += 1) {
-      for (let gx = 0; gx < PADDED_SIZE; gx += 1) {
-        if (gx > 0 && gx < PADDED_SIZE - 1 && gz > 0 && gz < PADDED_SIZE - 1) continue;
-        const lx = gx - 1;
-        const lz = gz - 1;
-        const dx = lx < 0 ? -1 : lx >= CHUNK_SIZE ? 1 : 0;
-        const dz = lz < 0 ? -1 : lz >= CHUNK_SIZE ? 1 : 0;
-        const data = arrays[(dz + 1) * 3 + (dx + 1)];
-        if (!data) continue;
-        const nx = lx - dx * CHUNK_SIZE;
-        const nz = lz - dz * CHUNK_SIZE;
-        light[dstY + gz * PADDED_SIZE + gx] = data[(y << 8) | (nz << 4) | nx] ?? 0;
-      }
-    }
-  }
-  return light;
+  return packPaddedVolume(
+    center, neighbor, () => new Uint8Array(PADDED_VOLUME), 'Center chunk light',
+  ).data;
 }
 
 class LayerBuilder {
@@ -919,6 +895,11 @@ export function buildChunkGeometry(
           }
           const p = face.positions;
           const n = face.normal;
+          const vertexBlockLight = (vi: number): number => sampleLightAt(
+            x + p[vi * 3] + n[0] * 0.5,
+            y + p[vi * 3 + 1] + n[1] * 0.5,
+            z + p[vi * 3 + 2] + n[2] * 0.5,
+          );
           if (face.aoOffsets) {
             const off = face.aoOffsets;
             for (let vi = 0; vi < 4; vi += 1) {
@@ -929,22 +910,14 @@ export function buildChunkGeometry(
               const occlusion = s1 && s2 ? 3 : s1 + s2 + corner;
               aos[vi] = AO_LEVELS[occlusion];
               suns[vi] = skyAt(top, y + p[vi * 3 + 1]);
-              blockLights[vi] = sampleLightAt(
-                x + p[vi * 3] + n[0] * 0.5,
-                y + p[vi * 3 + 1] + n[1] * 0.5,
-                z + p[vi * 3 + 2] + n[2] * 0.5,
-              );
+              blockLights[vi] = vertexBlockLight(vi);
             }
           } else {
             const sky = skyAt(top, y + 0.5);
             for (let vi = 0; vi < 4; vi += 1) {
               suns[vi] = sky;
               aos[vi] = 1;
-              blockLights[vi] = sampleLightAt(
-                x + p[vi * 3] + n[0] * 0.5,
-                y + p[vi * 3 + 1] + n[1] * 0.5,
-                z + p[vi * 3 + 2] + n[2] * 0.5,
-              );
+              blockLights[vi] = vertexBlockLight(vi);
             }
           }
           const color = face.color;

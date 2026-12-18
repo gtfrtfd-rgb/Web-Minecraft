@@ -235,23 +235,17 @@ export class Controls {
 
   onMouseDown(event: MouseEvent): void {
     if (this.touchMode || !this.locked || !this.enabled) return;
-    if (event.button === 0) {
-      this.breakHeld = true;
-      this.breakTimer = BREAK_DELAY;
-      this.callbacks.onBreak?.();
-    } else if (event.button === 2) {
-      this.placeHeld = true;
-      this.placeTimer = PLACE_DELAY;
-      this.callbacks.onPlace?.();
-    } else if (event.button === 1) {
+    if (event.button === 0) this.pressBreak();
+    else if (event.button === 2) this.pressPlace();
+    else if (event.button === 1) {
       event.preventDefault();
       this.callbacks.onPick?.();
     }
   }
 
   onMouseUp(event: MouseEvent): void {
-    if (event.button === 0) this.breakHeld = false;
-    if (event.button === 2) this.placeHeld = false;
+    if (event.button === 0) this.releaseBreak();
+    else if (event.button === 2) this.releasePlace();
   }
 
   onWheel(event: WheelEvent): void {

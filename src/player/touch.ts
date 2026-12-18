@@ -193,15 +193,12 @@ export class TouchControls {
     this.look.addEventListener('contextmenu', (event) => event.preventDefault());
   }
 
+  private releaseMovementKeys(): void {
+    for (const code of ['KeyW', 'KeyA', 'KeyS', 'KeyD']) this.controls.keys.delete(code);
+  }
+
   bindStick(): void {
     const controls = this.controls;
-    const keys = controls.keys;
-    const releaseKeys = (): void => {
-      keys.delete('KeyW');
-      keys.delete('KeyA');
-      keys.delete('KeyS');
-      keys.delete('KeyD');
-    };
     this.stick.addEventListener('pointerdown', (event) => {
       event.preventDefault();
       event.stopPropagation();
@@ -223,7 +220,7 @@ export class TouchControls {
       if (event.pointerId !== this.stickPointer) return;
       this.stickPointer = null;
       this.knob.style.transform = 'translate(-50%, -50%)';
-      releaseKeys();
+      this.releaseMovementKeys();
     };
     this.stick.addEventListener('pointerup', end);
     this.stick.addEventListener('pointercancel', end);
@@ -275,10 +272,7 @@ export class TouchControls {
       this.controls.releasePlace();
       this.controls.keys.delete('Space');
       this.controls.keys.delete('ShiftLeft');
-      this.controls.keys.delete('KeyW');
-      this.controls.keys.delete('KeyA');
-      this.controls.keys.delete('KeyS');
-      this.controls.keys.delete('KeyD');
+      this.releaseMovementKeys();
       if (this.sprint) {
         this.sprint = false;
         this.controls.keys.delete('ControlLeft');

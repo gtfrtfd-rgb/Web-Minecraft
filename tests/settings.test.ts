@@ -21,14 +21,15 @@ test('settings normalize clamps ranges and falls back on junk', () => {
   assert.deepEqual(normalizeSettings({
     sensitivity: 1.234,
     fov: 90,
-    renderDistance: 8,
+    renderDistance: 10,
     invertY: true,
   }), {
     sensitivity: 1.2,
     fov: 90,
-    renderDistance: 8,
+    renderDistance: 10,
     invertY: true,
   });
+  assert.equal(normalizeSettings({ renderDistance: 99 }).renderDistance, 10);
 });
 
 test('touch defaults use higher look sensitivity and shorter view distance', () => {

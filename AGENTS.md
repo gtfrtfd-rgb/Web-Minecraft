@@ -61,6 +61,7 @@ src/world/terrain.ts      высоты, биомы, руды, деревья (е
 src/world/save.ts         IndexedDB (БД minecraft-js, store saves) + миграция старого ключа localStorage
 src/util/async.ts         runConcurrent — ограниченный параллельный запуск
 src/util/noise.ts         hash2i, mulberry32, noise2, fbm2, clamp, smoothstep
+src/util/storage.ts       безопасный доступ к localStorage
 src/player/constants.ts   PLAYER_WIDTH, PLAYER_HEIGHT, EYE_HEIGHT
 src/player/player.ts      физика, коллизии AABB, плавание, полёт
 src/player/controls.ts    клавиатура, мышь, pointer lock, touch-режим
@@ -71,6 +72,7 @@ src/render/models.ts      blockstates/модели, грани для мешер
 src/render/mesherCore.ts  чистая геометрия чанка: solid/cutout/water, AO, небо и блочный свет (без three)
 src/render/mesher.ts      обёртка three.js: снимок чанка с соседями и BufferGeometry
 src/render/chunkRenderer.ts материалы, грязные чанки, воркеры/запасная сборка
+src/render/texture.ts     общие настройки пиксельных текстур (Nearest, sRGB)
 src/render/sky.ts         небо, солнце, луна, звёзды, облака, цикл дня
 src/ui/hud.ts             хотбар, пикер, главное меню, пауза, настройки, оверлей, отладка, иконки
 src/ui/fullscreen.ts      полноэкранный режим (Fullscreen API + webkit-фолбэк)

@@ -132,6 +132,17 @@ function pickVariant(
   return null;
 }
 
+function pivotRotation(
+  origin: readonly number[],
+  rotate: (matrix: THREE.Matrix4) => void,
+): THREE.Matrix4 {
+  const [ox, oy, oz] = origin;
+  const matrix = new THREE.Matrix4().makeTranslation(ox, oy, oz);
+  rotate(matrix);
+  matrix.multiply(new THREE.Matrix4().makeTranslation(-ox, -oy, -oz));
+  return matrix;
+}
+
 function rotationMatrix(
   rotation: { x?: number; y?: number; z?: number } | null | undefined,
   origin: Point3 = [8, 8, 8],
@@ -139,24 +150,22 @@ function rotationMatrix(
   const rx = THREE.MathUtils.degToRad(rotation?.x ?? 0);
   const ry = THREE.MathUtils.degToRad(rotation?.y ?? 0);
   const rz = THREE.MathUtils.degToRad(rotation?.z ?? 0);
-  const matrix = new THREE.Matrix4().makeTranslation(origin[0], origin[1], origin[2]);
-  if (rz) matrix.multiply(new THREE.Matrix4().makeRotationZ(rz));
-  if (ry) matrix.multiply(new THREE.Matrix4().makeRotationY(ry));
-  if (rx) matrix.multiply(new THREE.Matrix4().makeRotationX(rx));
-  matrix.multiply(new THREE.Matrix4().makeTranslation(-origin[0], -origin[1], -origin[2]));
-  return matrix;
+  return pivotRotation(origin, (matrix) => {
+    if (rz) matrix.multiply(new THREE.Matrix4().makeRotationZ(rz));
+    if (ry) matrix.multiply(new THREE.Matrix4().makeRotationY(ry));
+    if (rx) matrix.multiply(new THREE.Matrix4().makeRotationX(rx));
+  });
 }
 
 function elementMatrix(element: ModelElementJson): THREE.Matrix4 | null {
   if (!element.rotation) return null;
   const { origin = [8, 8, 8], axis, angle = 0 } = element.rotation;
   const radians = THREE.MathUtils.degToRad(angle);
-  const matrix = new THREE.Matrix4().makeTranslation(origin[0], origin[1], origin[2]);
-  if (axis === 'x') matrix.multiply(new THREE.Matrix4().makeRotationX(radians));
-  else if (axis === 'y') matrix.multiply(new THREE.Matrix4().makeRotationY(radians));
-  else if (axis === 'z') matrix.multiply(new THREE.Matrix4().makeRotationZ(radians));
-  matrix.multiply(new THREE.Matrix4().makeTranslation(-origin[0], -origin[1], -origin[2]));
-  return matrix;
+  return pivotRotation(origin, (matrix) => {
+    if (axis === 'x') matrix.multiply(new THREE.Matrix4().makeRotationX(radians));
+    else if (axis === 'y') matrix.multiply(new THREE.Matrix4().makeRotationY(radians));
+    else if (axis === 'z') matrix.multiply(new THREE.Matrix4().makeRotationZ(radians));
+  });
 }
 
 // Texture coordinates are proportional to the face corners, as in vanilla.
@@ -451,6 +460,7 @@ export class ModelRepository {
             if (!face) continue;
             const textureKey = this.resolveTexture(model, face.texture);
             if (!textureKey) continue;
+            const tint = face.tintindex !== undefined ? block.tint : null;
             const corners: Point3[] = [
               facePoint(faceName, 0, 0, from, to),
               facePoint(faceName, 16, 0, from, to),
@@ -503,7 +513,7 @@ export class ModelRepository {
                   const uv = face.uv ?? [0, 0, 16, 16];
                   isoQuads.push({
                     key: textureKey,
-                    tint: face.tintindex !== undefined ? block.tint : null,
+                    tint,
                     brightness: isoBrightness(isoNormal),
                     matrix: faceMatrix,
                     uv,
@@ -542,16 +552,15 @@ export class ModelRepository {
               rect: { ...rect },
               normal: [normal.x, normal.y, normal.z],
               cull,
-              tint: face.tintindex !== undefined ? block.tint : null,
+              tint,
               ao: (model.ambientocclusion !== false) && axisAligned,
               shade: SHADE[element.shade_direction_override ?? ''] ?? SHADE[faceName],
             });
 
-            const iconTint = face.tintindex !== undefined ? block.tint : null;
-            if (faceName === 'up' && !iconTop) iconTop = { key: textureKey, tint: iconTint };
-            if (faceName === 'north' && !iconNorth) iconNorth = { key: textureKey, tint: iconTint };
-            if (faceName === 'east' && !iconEast) iconEast = { key: textureKey, tint: iconTint };
-            if (!iconFlat) iconFlat = { key: textureKey, tint: iconTint };
+            if (faceName === 'up' && !iconTop) iconTop = { key: textureKey, tint };
+            if (faceName === 'north' && !iconNorth) iconNorth = { key: textureKey, tint };
+            if (faceName === 'east' && !iconEast) iconEast = { key: textureKey, tint };
+            if (!iconFlat) iconFlat = { key: textureKey, tint };
           }
         }
       }

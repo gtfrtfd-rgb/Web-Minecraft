@@ -1,7 +1,7 @@
 // Terrain generation: height field, biomes, ores, trees and plants.
 
 import { AIR, ID } from './blocks.ts';
-import { CHUNK_SIZE, WORLD_HEIGHT } from './chunk.ts';
+import { CHUNK_SIZE, WORLD_HEIGHT, chunkKey } from './chunk.ts';
 import { clamp, fbm2, hash2i, mulberry32, smoothstep } from '../util/noise.ts';
 
 export const SEA_LEVEL = 46;
@@ -240,7 +240,7 @@ export class Terrain {
   // Candidate trees from the per-chunk noise roll, before surface and spacing checks.
   // Pure function of (seed, cx, cz), so every caller sees the same list.
   rawTreesInChunk(cx: number, cz: number): Tree[] {
-    const key = `${cx},${cz}`;
+    const key = chunkKey(cx, cz);
     const cached = this.rawTreeCache.get(key);
     if (cached) return cached;
     const rand = mulberry32(this.seed ^ Math.imul(cx + 9137, 73856093) ^ Math.imul(cz + 4241, 19349663));
@@ -286,7 +286,7 @@ export class Terrain {
   // Spacing checks ignore candidates rejected here instead of letting a
   // "ghost" tree on sand or water block a valid neighbour.
   siteTreesInChunk(cx: number, cz: number): Tree[] {
-    const key = `${cx},${cz}`;
+    const key = chunkKey(cx, cz);
     const cached = this.siteTreeCache.get(key);
     if (cached) return cached;
     const valid: Tree[] = [];
@@ -299,7 +299,7 @@ export class Terrain {
   }
 
   treesInChunk(cx: number, cz: number): Tree[] {
-    const key = `${cx},${cz}`;
+    const key = chunkKey(cx, cz);
     const cached = this.treeCache.get(key);
     if (cached) return cached;
     const kept: Tree[] = [];

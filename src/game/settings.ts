@@ -1,5 +1,7 @@
 // Player settings persisted separately from the world save.
 
+import { safeLocalStorage } from '../util/storage.ts';
+
 export interface GameSettings {
   sensitivity: number;
   fov: number;
@@ -29,7 +31,7 @@ export const SENSITIVITY_MAX = 2.5;
 export const FOV_MIN = 60;
 export const FOV_MAX = 100;
 export const RENDER_DISTANCE_MIN = 3;
-export const RENDER_DISTANCE_MAX = 8;
+export const RENDER_DISTANCE_MAX = 10;
 
 function clampNumber(value: unknown, min: number, max: number, fallback: number): number {
   if (typeof value !== 'number' || !Number.isFinite(value)) return fallback;
@@ -53,16 +55,8 @@ export function normalizeSettings(
   };
 }
 
-function settingsStorage(): Storage | null {
-  try {
-    return typeof localStorage === 'undefined' ? null : localStorage;
-  } catch {
-    return null;
-  }
-}
-
 export function loadSettings(fallback: GameSettings = DEFAULT_SETTINGS): GameSettings {
-  const storage = settingsStorage();
+  const storage = safeLocalStorage();
   if (!storage) return { ...fallback };
   try {
     const raw = storage.getItem(SETTINGS_KEY);
@@ -74,7 +68,7 @@ export function loadSettings(fallback: GameSettings = DEFAULT_SETTINGS): GameSet
 }
 
 export function saveSettings(settings: GameSettings): void {
-  const storage = settingsStorage();
+  const storage = safeLocalStorage();
   if (!storage) return;
   try {
     storage.setItem(SETTINGS_KEY, JSON.stringify(settings));

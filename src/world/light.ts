@@ -3,7 +3,7 @@
 // step through any non-opaque block. Only loaded chunks store light.
 
 import { isOpaque, lightEmission } from './blocks.ts';
-import { CHUNK_SIZE, Chunk, WORLD_HEIGHT } from './chunk.ts';
+import { CHUNK_SIZE, Chunk, WORLD_HEIGHT, blockIndex } from './chunk.ts';
 
 export interface LightChunkSource {
   getChunk(cx: number, cz: number): Chunk | null;
@@ -18,13 +18,14 @@ const NEIGHBORS = [
   [0, 1, 0], [0, -1, 0],
   [0, 0, 1], [0, 0, -1],
 ] as const;
+const BORDER_DIRS = [[-1, 0], [1, 0], [0, -1], [0, 1]] as const;
 
 function chunkKeyNumber(cx: number, cz: number): number {
   return (cx + CHUNK_KEY_OFFSET) * CHUNK_KEY_STRIDE + (cz + CHUNK_KEY_OFFSET);
 }
 
 function cellIndex(x: number, y: number, z: number): number {
-  return (y << 8) | ((z & 15) << 4) | (x & 15);
+  return blockIndex(x & 15, y, z & 15);
 }
 
 // Level -> brightness buckets. Processing 15..1 means each cell is first
@@ -75,46 +76,35 @@ export class BlockLight {
 
     const buckets = makeBuckets();
     this.seedEmitters(buckets, chunk);
+    for (const [dx, dz] of BORDER_DIRS) this.seedBorder(buckets, cx, cz, dx, dz);
+    this.propagate(buckets);
+  }
+
+  // Copies light from the shared border of one loaded neighbour into (cx, cz).
+  // (dirX, dirZ) points from the target chunk towards that neighbour.
+  private seedBorder(
+    buckets: Buckets, cx: number, cz: number, dirX: number, dirZ: number,
+  ): void {
+    const neighbor = this.array(cx + dirX, cz + dirZ);
+    if (!neighbor) return;
+    const alongX = dirX !== 0;
+    const neighborBorder = dirX === -1 || dirZ === -1 ? CHUNK_SIZE - 1 : 0;
+    const targetBorder = dirX === 1 || dirZ === 1 ? CHUNK_SIZE - 1 : 0;
     const x0 = cx * CHUNK_SIZE;
     const z0 = cz * CHUNK_SIZE;
-
-    const west = this.array(cx - 1, cz);
-    if (west) {
-      for (let y = 0; y < WORLD_HEIGHT; y += 1) {
-        for (let z = 0; z < CHUNK_SIZE; z += 1) {
-          const level = west[(y << 8) | (z << 4) | (CHUNK_SIZE - 1)] ?? 0;
-          if (level > 1) this.seedInto(buckets, x0, y, z0 + z, level - 1);
-        }
+    for (let y = 0; y < WORLD_HEIGHT; y += 1) {
+      const yBase = y << 8;
+      for (let i = 0; i < CHUNK_SIZE; i += 1) {
+        const index = alongX
+          ? yBase | (i << 4) | neighborBorder
+          : yBase | (neighborBorder << 4) | i;
+        const level = neighbor[index];
+        if (level <= 1) continue;
+        const x = x0 + (alongX ? targetBorder : i);
+        const z = z0 + (alongX ? i : targetBorder);
+        this.seedInto(buckets, x, y, z, level - 1);
       }
     }
-    const east = this.array(cx + 1, cz);
-    if (east) {
-      for (let y = 0; y < WORLD_HEIGHT; y += 1) {
-        for (let z = 0; z < CHUNK_SIZE; z += 1) {
-          const level = east[(y << 8) | (z << 4)] ?? 0;
-          if (level > 1) this.seedInto(buckets, x0 + CHUNK_SIZE - 1, y, z0 + z, level - 1);
-        }
-      }
-    }
-    const north = this.array(cx, cz - 1);
-    if (north) {
-      for (let y = 0; y < WORLD_HEIGHT; y += 1) {
-        for (let x = 0; x < CHUNK_SIZE; x += 1) {
-          const level = north[(y << 8) | ((CHUNK_SIZE - 1) << 4) | x] ?? 0;
-          if (level > 1) this.seedInto(buckets, x0 + x, y, z0, level - 1);
-        }
-      }
-    }
-    const south = this.array(cx, cz + 1);
-    if (south) {
-      for (let y = 0; y < WORLD_HEIGHT; y += 1) {
-        for (let x = 0; x < CHUNK_SIZE; x += 1) {
-          const level = south[(y << 8) | x] ?? 0;
-          if (level > 1) this.seedInto(buckets, x0 + x, y, z0 + CHUNK_SIZE - 1, level - 1);
-        }
-      }
-    }
-    this.propagate(buckets);
   }
 
   // Removes a chunk and recomputes the ring around it, because its torches
@@ -136,24 +126,30 @@ export class BlockLight {
     this.relightRegion(cx, cz);
   }
 
-  private setMax(buckets: Buckets, x: number, y: number, z: number, level: number): void {
+  private writeLight(
+    buckets: Buckets, x: number, y: number, z: number, level: number, allowOpaque: boolean,
+  ): void {
     if (level < 1 || y < 0 || y >= WORLD_HEIGHT) return;
     const cx = x >> 4;
     const cz = z >> 4;
+    const chunk = this.source.getChunk(cx, cz);
+    if (!chunk) return;
     const data = this.array(cx, cz);
     if (!data) return;
     const index = cellIndex(x, y, z);
     if ((data[index] ?? 0) >= level) return;
+    if (!allowOpaque && isOpaque(chunk.data[index] ?? 0)) return;
     data[index] = level;
     buckets[level].push(x, y, z);
   }
 
+  // Emitter seeding ignores opacity: glowstone itself is an opaque emitter.
+  private setMax(buckets: Buckets, x: number, y: number, z: number, level: number): void {
+    this.writeLight(buckets, x, y, z, level, true);
+  }
+
   private seedInto(buckets: Buckets, x: number, y: number, z: number, level: number): void {
-    if (level < 1 || y < 0 || y >= WORLD_HEIGHT) return;
-    const chunk = this.source.getChunk(x >> 4, z >> 4);
-    if (!chunk) return;
-    if (isOpaque(chunk.data[cellIndex(x, y, z)] ?? 0)) return;
-    this.setMax(buckets, x, y, z, level);
+    this.writeLight(buckets, x, y, z, level, false);
   }
 
   private seedEmitters(buckets: Buckets, chunk: Chunk): void {
@@ -196,54 +192,13 @@ export class BlockLight {
     }
     for (const entry of region) this.seedEmitters(buckets, entry.chunk);
 
-    const H = CHUNK_SIZE;
+    // Only edges of the region border an untouched chunk. Inner shared borders
+    // are already covered by emitters and propagation across the region.
     for (const { chunk, dx, dz } of region) {
-      const x0 = chunk.cx * H;
-      const z0 = chunk.cz * H;
-      if (dx === -1) {
-        const west = this.array(chunk.cx - 1, chunk.cz);
-        if (west) {
-          for (let y = 0; y < WORLD_HEIGHT; y += 1) {
-            for (let z = 0; z < H; z += 1) {
-              const level = west[(y << 8) | (z << 4) | (H - 1)] ?? 0;
-              if (level > 1) this.seedInto(buckets, x0, y, z0 + z, level - 1);
-            }
-          }
-        }
-      }
-      if (dx === 1) {
-        const east = this.array(chunk.cx + 1, chunk.cz);
-        if (east) {
-          for (let y = 0; y < WORLD_HEIGHT; y += 1) {
-            for (let z = 0; z < H; z += 1) {
-              const level = east[(y << 8) | (z << 4)] ?? 0;
-              if (level > 1) this.seedInto(buckets, x0 + H - 1, y, z0 + z, level - 1);
-            }
-          }
-        }
-      }
-      if (dz === -1) {
-        const north = this.array(chunk.cx, chunk.cz - 1);
-        if (north) {
-          for (let y = 0; y < WORLD_HEIGHT; y += 1) {
-            for (let x = 0; x < H; x += 1) {
-              const level = north[(y << 8) | ((H - 1) << 4) | x] ?? 0;
-              if (level > 1) this.seedInto(buckets, x0 + x, y, z0, level - 1);
-            }
-          }
-        }
-      }
-      if (dz === 1) {
-        const south = this.array(chunk.cx, chunk.cz + 1);
-        if (south) {
-          for (let y = 0; y < WORLD_HEIGHT; y += 1) {
-            for (let x = 0; x < H; x += 1) {
-              const level = south[(y << 8) | x] ?? 0;
-              if (level > 1) this.seedInto(buckets, x0 + x, y, z0 + H - 1, level - 1);
-            }
-          }
-        }
-      }
+      if (dx === -1) this.seedBorder(buckets, chunk.cx, chunk.cz, -1, 0);
+      if (dx === 1) this.seedBorder(buckets, chunk.cx, chunk.cz, 1, 0);
+      if (dz === -1) this.seedBorder(buckets, chunk.cx, chunk.cz, 0, -1);
+      if (dz === 1) this.seedBorder(buckets, chunk.cx, chunk.cz, 0, 1);
     }
     this.propagate(buckets);
   }
@@ -258,24 +213,9 @@ export class BlockLight {
         if (this.get(x, y, z) !== level) continue;
         const next = level - 1;
         for (const [ox, oy, oz] of NEIGHBORS) {
-          this.visit(buckets, x + ox, y + oy, z + oz, next);
+          this.seedInto(buckets, x + ox, y + oy, z + oz, next);
         }
       }
     }
-  }
-
-  private visit(buckets: Buckets, x: number, y: number, z: number, level: number): void {
-    if (level < 1 || y < 0 || y >= WORLD_HEIGHT) return;
-    const cx = x >> 4;
-    const cz = z >> 4;
-    const chunk = this.source.getChunk(cx, cz);
-    if (!chunk) return;
-    const data = this.array(cx, cz);
-    if (!data) return;
-    const index = cellIndex(x, y, z);
-    if ((data[index] ?? 0) >= level) return;
-    if (isOpaque(chunk.data[index] ?? 0)) return;
-    data[index] = level;
-    buckets[level].push(x, y, z);
   }
 }

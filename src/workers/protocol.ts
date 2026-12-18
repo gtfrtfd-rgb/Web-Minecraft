@@ -6,6 +6,8 @@ import type {
   RenderTable,
 } from '../render/mesherCore.ts';
 
+export type { ChunkGeometryData, ChunkMeshInput, RenderTable };
+
 export interface InitMessage {
   id: number;
   type: 'init';

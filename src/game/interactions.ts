@@ -74,23 +74,29 @@ export class BlockInteractions {
     return raycast(this.world, this.eye, this.direction, this.reach);
   }
 
-  breakBlock(): boolean {
-    if (!this.canAct()) return false;
-    const hit = this.target();
-    if (!hit) return false;
-    const block = BLOCK_BY_ID[hit.id];
-    if (!block || block.unbreakable) return false;
-    if (!this.world.setBlock(hit.x, hit.y, hit.z, 0)) return false;
-    this.onEdit(hit.x, hit.y, hit.z);
+  private activeTarget(): RayHit | null {
+    return this.canAct() ? this.target() : null;
+  }
+
+  private applyEdit(x: number, y: number, z: number, id: number): boolean {
+    if (!this.world.setBlock(x, y, z, id)) return false;
+    this.onEdit(x, y, z);
     this.onSave();
     return true;
   }
 
+  breakBlock(): boolean {
+    const hit = this.activeTarget();
+    if (!hit) return false;
+    const block = BLOCK_BY_ID[hit.id];
+    if (!block || block.unbreakable) return false;
+    return this.applyEdit(hit.x, hit.y, hit.z, 0);
+  }
+
   placeBlock(): boolean {
-    if (!this.canAct()) return false;
     const id = this.hud.currentBlock();
     if (!id) return false;
-    const hit = this.target();
+    const hit = this.activeTarget();
     if (!hit) return false;
     const tx = hit.x + hit.normal[0];
     const ty = hit.y + hit.normal[1];
@@ -104,15 +110,11 @@ export class BlockInteractions {
       const below = this.world.getBlockFast(tx, ty - 1, tz);
       if (!BLOCK_BY_ID[below]?.solid) return false;
     }
-    if (!this.world.setBlock(tx, ty, tz, id)) return false;
-    this.onEdit(tx, ty, tz);
-    this.onSave();
-    return true;
+    return this.applyEdit(tx, ty, tz, id);
   }
 
   pickBlock(): boolean {
-    if (!this.canAct()) return false;
-    const hit = this.target();
+    const hit = this.activeTarget();
     if (!hit) return false;
     this.hud.setSlotBlock(this.hud.selected, hit.id);
     this.onSave();

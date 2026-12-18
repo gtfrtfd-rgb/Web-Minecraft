@@ -5,8 +5,9 @@ import type {
   ChunkGeometryData,
   ChunkMeshInput,
   RenderTable,
-} from '../render/mesherCore.ts';
-import type { WorkerRequest, WorkerResponse } from './protocol.ts';
+  WorkerRequest,
+  WorkerResponse,
+} from './protocol.ts';
 
 export const MAX_WORKERS = 4;
 

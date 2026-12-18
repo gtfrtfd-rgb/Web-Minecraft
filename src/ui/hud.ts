@@ -207,6 +207,13 @@ function requireElement<T extends HTMLElement>(id: string): T {
   return element as T;
 }
 
+function createIconCanvas(): HTMLCanvasElement {
+  const canvas = document.createElement('canvas');
+  canvas.width = 64;
+  canvas.height = 64;
+  return canvas;
+}
+
 export class Hud {
   readonly root: HTMLElement;
   readonly hotbarSlots: HTMLElement;
@@ -327,9 +334,7 @@ export class Hud {
     for (let i = 0; i < 9; i += 1) {
       const slot = document.createElement('div');
       slot.className = 'hotbar-slot';
-      const canvas = document.createElement('canvas');
-      canvas.width = 64;
-      canvas.height = 64;
+      const canvas = createIconCanvas();
       slot.appendChild(canvas);
       const index = document.createElement('span');
       index.className = 'slot-index';
@@ -420,17 +425,19 @@ export class Hud {
     });
   }
 
+  private setCard(card: 'menu' | 'pause' | 'settings'): void {
+    this.menuCard.classList.toggle('hidden', card !== 'menu');
+    this.pauseCard.classList.toggle('hidden', card !== 'pause');
+    this.settingsPanel.classList.toggle('hidden', card !== 'settings');
+  }
+
   openSettings(from: 'menu' | 'pause'): void {
     this.settingsReturn = from;
-    this.menuCard.classList.add('hidden');
-    this.pauseCard.classList.add('hidden');
-    this.settingsPanel.classList.remove('hidden');
+    this.setCard('settings');
   }
 
   closeSettings(): void {
-    this.settingsPanel.classList.add('hidden');
-    if (this.settingsReturn === 'pause') this.pauseCard.classList.remove('hidden');
-    else this.menuCard.classList.remove('hidden');
+    this.setCard(this.settingsReturn === 'pause' ? 'pause' : 'menu');
   }
 
   setFullscreen(active: boolean): void {
@@ -510,11 +517,8 @@ export class Hud {
       button.type = 'button';
       button.className = 'picker-item';
       button.title = block.ru;
-      const canvas = document.createElement('canvas');
-      canvas.width = 64;
-      canvas.height = 64;
-      const icon = this.icons.get(block.id);
-      if (icon && this.atlas) drawIcon(canvas, icon, this.atlas);
+      const canvas = createIconCanvas();
+      this.drawSlotIcon(canvas, block.id);
       button.appendChild(canvas);
       const label = document.createElement('span');
       label.textContent = block.ru;
@@ -527,50 +531,41 @@ export class Hud {
     }
   }
 
+  private setMenuControlsVisible(visible: boolean): void {
+    const items = [
+      this.playButton, this.fullscreenButton, this.settingsButton,
+      this.controlsList, this.controlsListTouch, this.resetButton,
+    ];
+    for (const item of items) item.classList.toggle('hidden', !visible);
+  }
+
   showLoading(text: string, progress: number): void {
     this.overlay.classList.remove('hidden');
     this.loadingTitle.textContent = 'Web-Minecraft';
     this.overlayStatus.textContent = text;
     this.progress.classList.remove('hidden');
     this.progressBar.style.width = `${Math.round(progress * 100)}%`;
-    this.playButton.classList.add('hidden');
-    this.fullscreenButton.classList.add('hidden');
-    this.settingsButton.classList.add('hidden');
-    this.controlsList.classList.add('hidden');
-    this.controlsListTouch.classList.add('hidden');
-    this.resetButton.classList.add('hidden');
-    this.settingsPanel.classList.add('hidden');
-    this.pauseCard.classList.add('hidden');
-    this.menuCard.classList.remove('hidden');
+    this.setMenuControlsVisible(false);
+    this.setCard('menu');
   }
 
   showStart(paused: boolean): void {
     this.overlay.classList.remove('hidden');
     this.progress.classList.add('hidden');
-    this.settingsPanel.classList.add('hidden');
     if (paused) {
-      this.menuCard.classList.add('hidden');
-      this.pauseCard.classList.remove('hidden');
+      this.setCard('pause');
       return;
     }
-    this.pauseCard.classList.add('hidden');
-    this.menuCard.classList.remove('hidden');
+    this.setCard('menu');
     this.loadingTitle.textContent = 'Web-Minecraft';
     this.overlayStatus.textContent = 'Выживи, построй, накопай.';
-    this.playButton.classList.remove('hidden');
+    this.setMenuControlsVisible(true);
     this.playButton.textContent = 'Играть';
-    this.fullscreenButton.classList.remove('hidden');
-    this.settingsButton.classList.remove('hidden');
-    this.controlsList.classList.remove('hidden');
-    this.controlsListTouch.classList.remove('hidden');
-    this.resetButton.classList.remove('hidden');
   }
 
   hideOverlay(): void {
     this.overlay.classList.add('hidden');
-    this.settingsPanel.classList.add('hidden');
-    this.pauseCard.classList.add('hidden');
-    this.menuCard.classList.remove('hidden');
+    this.setCard('menu');
   }
 
   setPickerVisible(visible: boolean): void {

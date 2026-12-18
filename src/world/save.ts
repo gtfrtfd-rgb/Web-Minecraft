@@ -1,6 +1,8 @@
 // Local world persistence in IndexedDB. Older saves in localStorage are
 // migrated once, then removed from localStorage.
 
+import { safeLocalStorage } from '../util/storage.ts';
+
 const DB_NAME = 'minecraft-js';
 const DB_VERSION = 1;
 const STORE_NAME = 'saves';
@@ -112,16 +114,8 @@ async function readStoredGame(): Promise<SavedGame | null> {
   return parseSavedGame(value);
 }
 
-function legacyStorage(): Storage | null {
-  try {
-    return typeof localStorage === 'undefined' ? null : localStorage;
-  } catch {
-    return null;
-  }
-}
-
 function readLegacyGame(): SavedGame | null {
-  const storage = legacyStorage();
+  const storage = safeLocalStorage();
   if (!storage) return null;
   try {
     const raw = storage.getItem(LEGACY_STORAGE_KEY);
@@ -134,7 +128,7 @@ function readLegacyGame(): SavedGame | null {
 }
 
 function removeLegacyGame(): void {
-  const storage = legacyStorage();
+  const storage = safeLocalStorage();
   if (!storage) return;
   try {
     storage.removeItem(LEGACY_STORAGE_KEY);
@@ -157,16 +151,22 @@ export async function loadGame(): Promise<SavedGame | null> {
   return legacy;
 }
 
+async function writeStore(
+  mutate: (store: IDBObjectStore) => void, what: string,
+): Promise<void> {
+  const db = await openDatabase();
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(STORE_NAME, 'readwrite');
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error ?? new Error(`IndexedDB ${what} failed`));
+    tx.onabort = () => reject(tx.error ?? new Error(`IndexedDB ${what} aborted`));
+    mutate(tx.objectStore(STORE_NAME));
+  });
+}
+
 export async function saveGame(data: SavedGame): Promise<boolean> {
   try {
-    const db = await openDatabase();
-    await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction(STORE_NAME, 'readwrite');
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error ?? new Error('IndexedDB write failed'));
-      tx.onabort = () => reject(tx.error ?? new Error('IndexedDB write aborted'));
-      tx.objectStore(STORE_NAME).put(data, SAVE_KEY);
-    });
+    await writeStore((store) => store.put(data, SAVE_KEY), 'write');
     return true;
   } catch (error) {
     console.warn('Could not save world', error);
@@ -177,14 +177,7 @@ export async function saveGame(data: SavedGame): Promise<boolean> {
 export async function clearGame(): Promise<void> {
   removeLegacyGame();
   try {
-    const db = await openDatabase();
-    await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction(STORE_NAME, 'readwrite');
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error ?? new Error('IndexedDB delete failed'));
-      tx.onabort = () => reject(tx.error ?? new Error('IndexedDB delete aborted'));
-      tx.objectStore(STORE_NAME).delete(SAVE_KEY);
-    });
+    await writeStore((store) => store.delete(SAVE_KEY), 'delete');
   } catch {
     /* ignore */
   }

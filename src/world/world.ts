@@ -88,17 +88,21 @@ export class World {
     for (const [index, id] of edits) chunk.data[index] = id;
   }
 
+  private installChunk(cx: number, cz: number, key: string, chunk: Chunk): Chunk {
+    this.applyEdits(key, chunk);
+    chunk.generated = true;
+    this.chunks.set(key, chunk);
+    this.light.chunkLoaded(cx, cz);
+    return chunk;
+  }
+
   ensureChunk(cx: number, cz: number): Chunk {
     const key = chunkKey(cx, cz);
     const existing = this.chunks.get(key);
     if (existing) return existing;
     const chunk = new Chunk(cx, cz);
     this.terrain.generate(chunk);
-    this.applyEdits(key, chunk);
-    chunk.generated = true;
-    this.chunks.set(key, chunk);
-    this.light.chunkLoaded(cx, cz);
-    return chunk;
+    return this.installChunk(cx, cz, key, chunk);
   }
 
   // Stores a chunk produced elsewhere (for example in a terrain worker) and
@@ -111,11 +115,7 @@ export class World {
       throw new Error(`Chunk data has ${data.length} cells, expected ${CHUNK_CELLS}`);
     }
     const chunk = new Chunk(cx, cz, data);
-    this.applyEdits(key, chunk);
-    chunk.generated = true;
-    this.chunks.set(key, chunk);
-    this.light.chunkLoaded(cx, cz);
-    return chunk;
+    return this.installChunk(cx, cz, key, chunk);
   }
 
   // Returns true when the chunk was relit, meaning neighbors may need a remesh.

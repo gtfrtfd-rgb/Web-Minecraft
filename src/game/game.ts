@@ -198,9 +198,7 @@ export async function startGame(hud: Hud): Promise<void> {
       const cz = Math.floor(z / 16);
       // Geometry changes touch the nearest chunks; light from a placed or
       // removed torch can reach all eight surrounding chunks.
-      for (let dz = -1; dz <= 1; dz += 1) {
-        for (let dx = -1; dx <= 1; dx += 1) chunkRenderer.request(cx + dx, cz + dz);
-      }
+      chunkRenderer.requestWithNeighbors(cx, cz);
     };
 
     const interactions = new BlockInteractions({

@@ -2,6 +2,7 @@
 
 import * as THREE from 'three';
 import { runConcurrent } from '../util/async.ts';
+import { configurePixelTexture } from './texture.ts';
 
 const TEXTURE_ROOT = 'assets/minecraft/textures/';
 
@@ -158,11 +159,7 @@ export class TextureAtlas {
       });
     });
 
-    const texture = new THREE.CanvasTexture(canvas);
-    texture.colorSpace = THREE.SRGBColorSpace;
-    texture.magFilter = THREE.NearestFilter;
-    texture.minFilter = THREE.NearestFilter;
-    texture.generateMipmaps = false;
+    const texture = configurePixelTexture(new THREE.CanvasTexture(canvas));
     texture.wrapS = THREE.ClampToEdgeWrapping;
     texture.wrapT = THREE.ClampToEdgeWrapping;
     texture.flipY = false;
