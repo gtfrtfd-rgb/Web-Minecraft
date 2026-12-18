@@ -620,6 +620,7 @@ body.touch-mode #game-canvas {
 
 body.touch-mode #hotbar {
   pointer-events: auto;
+  touch-action: none;
 }
 
 body.touch-mode .hotbar-slot {

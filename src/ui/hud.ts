@@ -340,7 +340,9 @@ export class Hud {
       index.className = 'slot-index';
       index.textContent = String(i + 1);
       slot.appendChild(index);
-      slot.addEventListener('click', (event) => {
+      slot.addEventListener('pointerdown', (event) => {
+        if (event.button !== 0) return;
+        event.preventDefault();
         event.stopPropagation();
         this.onHotbarSlot?.(i);
       });
