@@ -22,7 +22,7 @@
 npm install          # один раз: типы и компилятор
 npm run build        # tsc -> dist/ (то, что грузит браузер)
 npm start            # build + статический сервер на http://localhost:8080
-npm test             # 108 автотестов, node --test по tests/**/*.test.ts
+npm test             # 109 автотестов, node --test по tests/**/*.test.ts
 npm run typecheck    # tsc --noEmit по src + tests
 npm run check        # typecheck + test
 ```
@@ -53,7 +53,7 @@ src/workers/protocol.ts   сообщения main↔worker и transferable-бу�
 src/workers/workerCore.ts обработчик запросов: рельеф и меш без three
 src/workers/gameWorker.ts вход module Web Worker
 src/workers/gameWorkers.ts пул воркеров и балансировка задач
-src/world/blocks.ts       реестр блоков, ID, флаги, emission, collisionBox (плиты — полблока)
+src/world/blocks.ts       реестр блоков, ID, флаги, emission, collisionBox и outlineBoxes
 src/world/chunk.ts        Chunk, индексация y*256 + z*16 + x
 src/world/world.ts        чанки, правки блоков, свет, spawn, экспорт сохранения
 src/world/light.ts        распространение блочного света (факелы 14, светокамень 15)
@@ -124,7 +124,7 @@ dist/                     сгенерированный JS + sourcemaps, рук
 
 ## Тесты
 
-- `npm test` должен давать 108/108.
+- `npm test` должен давать 109/109.
 - Тесты импортируют `../src/...( .ts )` и используют `node:assert/strict`.
 - Фиктивные миры/террейны делаются структурно: `raycast` принимает
   `RaycastWorld` (только `getBlockFast`), `World` принимает `TerrainLike`
@@ -165,6 +165,11 @@ npm start
   спрайтами.
 - Прозрачные края кактуса заливаются цветом соседей в `atlas.ts`
   (`fillTransparent`), а `cullSame` убирает общие грани между кактусами.
+- Обводка цели строится по `outlineBoxes` из `blocks.ts`: плиты, ступени,
+  факелы, кактус и растения выделяются по своей форме, остальные блоки — кубом.
+  Для нескольких коробок (ступени) рисуются рёбра каждой. Толщина 2 CSS px
+  задаётся `LineSegments2`/`LineMaterial` из `three/addons` (обычный
+  `LineBasicMaterial.linewidth` в WebGL на Windows игнорируется).
 - Оттенок блока применяется по грани: только грани с `tintindex` получают
   `block.tint`, иначе дёрн красил бы земляные бока в зелёный. Смотри
   `CompiledFace.color` в `mesherCore.ts`.

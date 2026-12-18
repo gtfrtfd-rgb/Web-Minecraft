@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 
 import {
   AIR, BLOCK_BY_ID, BLOCK_COUNT, BLOCKS, BY_NAME, ID,
-  collisionBox, isAir, isLiquid, isOpaque, isSolid,
+  collisionBox, isAir, isLiquid, isOpaque, isSolid, outlineBoxes,
 } from '../src/world/blocks.ts';
 
 test('block ids are unique and start at one', () => {
@@ -88,4 +88,42 @@ test('wooden slab collision box is half height, other solids stay full cubes', (
 
   assert.equal(collisionBox(ID.torch), null);
   assert.equal(collisionBox(AIR), null);
+});
+
+test('selection outline follows partial block shapes', () => {
+  const flower = outlineBoxes(ID.poppy);
+  assert.equal(flower.length, 1);
+  assert.equal(flower[0].minX, 5 / 16);
+  assert.equal(flower[0].maxX, 11 / 16);
+  assert.equal(flower[0].maxY, 10 / 16);
+
+  const torch = outlineBoxes(ID.torch);
+  assert.equal(torch.length, 1);
+  assert.equal(torch[0].minX, 6 / 16);
+  assert.equal(torch[0].maxY, 10 / 16);
+
+  const grass = outlineBoxes(ID.short_grass);
+  assert.equal(grass[0].minX, 2 / 16);
+  assert.equal(grass[0].maxY, 13 / 16);
+
+  const cactus = outlineBoxes(ID.cactus);
+  assert.equal(cactus[0].minX, 1 / 16);
+  assert.equal(cactus[0].maxX, 15 / 16);
+  assert.equal(cactus[0].maxY, 1);
+
+  const slab = outlineBoxes(ID.oak_slab);
+  assert.equal(slab.length, 1);
+  assert.equal(slab[0].maxY, 0.5);
+
+  const stairs = outlineBoxes(ID.oak_stairs);
+  assert.equal(stairs.length, 2);
+  assert.equal(stairs[0].maxY, 0.5);
+  assert.equal(stairs[1].minX, 0.5);
+  assert.equal(stairs[1].minY, 0.5);
+
+  const stone = outlineBoxes(ID.stone);
+  assert.equal(stone.length, 1);
+  assert.equal(stone[0].maxY, 1);
+
+  assert.equal(outlineBoxes(AIR).length, 0);
 });

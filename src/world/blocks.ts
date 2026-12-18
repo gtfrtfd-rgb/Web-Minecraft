@@ -168,6 +168,24 @@ const BOTTOM_SLAB_BOX: BlockCollisionBox = {
 const TOP_SLAB_BOX: BlockCollisionBox = {
   minX: 0, minY: 0.5, minZ: 0, maxX: 1, maxY: 1, maxZ: 1,
 };
+const TORCH_BOX: BlockCollisionBox = {
+  minX: 6 / 16, minY: 0, minZ: 6 / 16,
+  maxX: 10 / 16, maxY: 10 / 16, maxZ: 10 / 16,
+};
+const GRASS_BOX: BlockCollisionBox = {
+  minX: 2 / 16, minY: 0, minZ: 2 / 16,
+  maxX: 14 / 16, maxY: 13 / 16, maxZ: 14 / 16,
+};
+const FLOWER_BOX: BlockCollisionBox = {
+  minX: 5 / 16, minY: 0, minZ: 5 / 16,
+  maxX: 11 / 16, maxY: 10 / 16, maxZ: 11 / 16,
+};
+const CACTUS_BOX: BlockCollisionBox = {
+  minX: 1 / 16, minY: 0, minZ: 1 / 16,
+  maxX: 15 / 16, maxY: 1, maxZ: 15 / 16,
+};
+const NO_BOXES: readonly BlockCollisionBox[] = [];
+const FULL_BOXES: readonly BlockCollisionBox[] = [FULL_BLOCK_BOX];
 
 // Collision shape in block-local coordinates. Slabs occupy half a block;
 // everything else that is solid uses the full cube.
@@ -178,4 +196,65 @@ export function collisionBox(id: number): BlockCollisionBox | null {
     return block.state.type === 'top' ? TOP_SLAB_BOX : BOTTOM_SLAB_BOX;
   }
   return FULL_BLOCK_BOX;
+}
+
+function stairsOutline(state: BlockState): BlockCollisionBox[] {
+  const top = state.half === 'top';
+  const minY = top ? 0 : 0.5;
+  const maxY = top ? 0.5 : 1;
+  let step: BlockCollisionBox;
+  switch (state.facing) {
+    case 'west':
+      step = { minX: 0, minY, minZ: 0, maxX: 0.5, maxY, maxZ: 1 };
+      break;
+    case 'north':
+      step = { minX: 0, minY, minZ: 0, maxX: 1, maxY, maxZ: 0.5 };
+      break;
+    case 'south':
+      step = { minX: 0, minY, minZ: 0.5, maxX: 1, maxY, maxZ: 1 };
+      break;
+    default:
+      step = { minX: 0.5, minY, minZ: 0, maxX: 1, maxY, maxZ: 1 };
+      break;
+  }
+  return [top ? TOP_SLAB_BOX : BOTTOM_SLAB_BOX, step];
+}
+
+// Selection outline shape in block-local coordinates. Unlike collisionBox this
+// also describes non-solid blocks (torch, plants) and partial models such as
+// stairs, so the wireframe hugs what is actually visible.
+export function outlineBoxes(id: number): readonly BlockCollisionBox[] {
+  const block = BLOCK_BY_ID[id];
+  if (!block) return NO_BOXES;
+
+  switch (block.name) {
+    case 'torch':
+      return [TORCH_BOX];
+    case 'short_grass':
+    case 'fern':
+      return [GRASS_BOX];
+    case 'dandelion':
+    case 'poppy':
+    case 'cornflower':
+    case 'azure_bluet':
+    case 'oxeye_daisy':
+    case 'allium':
+      return [FLOWER_BOX];
+    case 'cactus':
+      return [CACTUS_BOX];
+    default:
+      break;
+  }
+
+  if (block.name.endsWith('_slab')) {
+    if (block.state.type === 'top') return [TOP_SLAB_BOX];
+    if (block.state.type === 'double') return [FULL_BLOCK_BOX];
+    return [BOTTOM_SLAB_BOX];
+  }
+  if (block.name.endsWith('_stairs')) {
+    return stairsOutline(block.state);
+  }
+
+  const collision = collisionBox(id);
+  return collision ? [collision] : FULL_BOXES;
 }

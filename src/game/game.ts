@@ -2,8 +2,11 @@
 // loop. Asset loading and chunk generation live in their own modules.
 
 import * as THREE from 'three';
-import { BLOCKS, BLOCK_BY_ID, ID } from '../world/blocks.ts';
-import type { Block } from '../world/blocks.ts';
+import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
+import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
+import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
+import { BLOCKS, BLOCK_BY_ID, ID, outlineBoxes } from '../world/blocks.ts';
+import type { Block, BlockCollisionBox } from '../world/blocks.ts';
 import { Terrain } from '../world/terrain.ts';
 import { World } from '../world/world.ts';
 import { TextureAtlas } from '../render/atlas.ts';
@@ -47,6 +50,41 @@ function createWorkers(table: RenderTable): GameWorkers | null {
     console.warn('Workers unavailable, running on main thread', error);
     return null;
   }
+}
+
+const OUTLINE_EDGES: ReadonlyArray<readonly [number, number]> = [
+  [0, 1], [1, 2], [2, 3], [3, 0],
+  [4, 5], [5, 6], [6, 7], [7, 4],
+  [0, 4], [1, 5], [2, 6], [3, 7],
+];
+
+// Builds block-local line segments for one or more boxes. The small outward
+// offset keeps the wireframe from z-fighting with the block faces.
+function buildOutlinePositions(boxes: readonly BlockCollisionBox[]): number[] {
+  const positions: number[] = [];
+  const grow = 0.001;
+  for (const box of boxes) {
+    const minX = box.minX - grow;
+    const minY = box.minY - grow;
+    const minZ = box.minZ - grow;
+    const maxX = box.maxX + grow;
+    const maxY = box.maxY + grow;
+    const maxZ = box.maxZ + grow;
+    const corners: Array<readonly [number, number, number]> = [
+      [minX, minY, minZ],
+      [maxX, minY, minZ],
+      [maxX, minY, maxZ],
+      [minX, minY, maxZ],
+      [minX, maxY, minZ],
+      [maxX, maxY, minZ],
+      [maxX, maxY, maxZ],
+      [minX, maxY, maxZ],
+    ];
+    for (const [from, to] of OUTLINE_EDGES) {
+      positions.push(...corners[from], ...corners[to]);
+    }
+  }
+  return positions;
 }
 
 export async function startGame(hud: Hud): Promise<void> {
@@ -154,9 +192,23 @@ export async function startGame(hud: Hud): Promise<void> {
     hud.setDefaultSettings(defaultSettings);
     hud.applySettings(settings);
 
-    const highlight = new THREE.LineSegments(
-      new THREE.EdgesGeometry(new THREE.BoxGeometry(1.002, 1.002, 1.002)),
-      new THREE.LineBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.4 }),
+    const outlineCache = new Map<number, LineSegmentsGeometry>();
+    const outlineGeometry = (id: number): LineSegmentsGeometry => {
+      let geometry = outlineCache.get(id);
+      if (!geometry) {
+        geometry = new LineSegmentsGeometry().setPositions(buildOutlinePositions(outlineBoxes(id)));
+        outlineCache.set(id, geometry);
+      }
+      return geometry;
+    };
+    const highlight = new LineSegments2(
+      new LineSegmentsGeometry(),
+      new LineMaterial({
+        color: 0x000000,
+        transparent: true,
+        opacity: 0.4,
+        linewidth: 2,
+      }),
     );
     highlight.visible = false;
     scene.add(highlight);
@@ -412,8 +464,9 @@ export async function startGame(hud: Hud): Promise<void> {
 
       targetBlock = running ? interactions.target() : null;
       if (targetBlock) {
+        highlight.geometry = outlineGeometry(targetBlock.id);
+        highlight.position.set(targetBlock.x, targetBlock.y, targetBlock.z);
         highlight.visible = true;
-        highlight.position.set(targetBlock.x + 0.5, targetBlock.y + 0.5, targetBlock.z + 0.5);
       } else {
         highlight.visible = false;
       }
