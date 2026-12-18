@@ -340,12 +340,26 @@ export class Hud {
       index.className = 'slot-index';
       index.textContent = String(i + 1);
       slot.appendChild(index);
+      let lastSelect = -Infinity;
+      const selectSlot = (): void => {
+        const now = performance.now();
+        if (now - lastSelect < 50) return;
+        lastSelect = now;
+        this.onHotbarSlot?.(i);
+      };
       slot.addEventListener('pointerdown', (event) => {
-        if (event.button !== 0) return;
+        if (event.pointerType === 'mouse' && event.button !== 0) return;
         event.preventDefault();
         event.stopPropagation();
-        this.onHotbarSlot?.(i);
+        selectSlot();
       });
+      // Some mobile browsers swallow secondary pointer events while another
+      // control is held; touchstart still arrives for every finger.
+      slot.addEventListener('touchstart', (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        selectSlot();
+      }, { passive: false });
       this.hotbarSlots.appendChild(slot);
       this.slots.push({ root: slot, canvas });
     }
