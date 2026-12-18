@@ -1,7 +1,7 @@
 // World container: chunk lookup, generation, block edits and persistence.
 
-import { AIR, ID, isOpaque, isSolid } from './blocks.ts';
-import { CHUNK_SIZE, Chunk, WORLD_HEIGHT, chunkKey } from './chunk.ts';
+import { AIR, BLOCK_COUNT, ID, isOpaque, isSolid } from './blocks.ts';
+import { CHUNK_SIZE, Chunk, WORLD_HEIGHT, blockIndex, chunkKey } from './chunk.ts';
 import { BlockLight } from './light.ts';
 const CHUNK_CELLS = CHUNK_SIZE * CHUNK_SIZE * WORLD_HEIGHT;
 
@@ -38,19 +38,25 @@ export class World {
 
   importEdits(edits: BlockEdits): void {
     for (const [key, rawId] of Object.entries(edits)) {
-      const [x, y, z] = key.split(',').map(Number);
-      if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) continue;
+      const parts = key.split(',');
+      if (parts.length !== 3 || parts.some((part) => part.trim() === '')) continue;
+      const x = Number(parts[0]);
+      const y = Number(parts[1]);
+      const z = Number(parts[2]);
+      if (!Number.isSafeInteger(x) || !Number.isSafeInteger(y) || !Number.isSafeInteger(z)) continue;
+      if (y < 0 || y >= WORLD_HEIGHT) continue;
+      if (!Number.isSafeInteger(rawId) || rawId < AIR || rawId > BLOCK_COUNT) continue;
       const cx = Math.floor(x / CHUNK_SIZE);
       const cz = Math.floor(z / CHUNK_SIZE);
-      const lx = ((x % CHUNK_SIZE) + CHUNK_SIZE) % CHUNK_SIZE;
-      const lz = ((z % CHUNK_SIZE) + CHUNK_SIZE) % CHUNK_SIZE;
+      const lx = x - cx * CHUNK_SIZE;
+      const lz = z - cz * CHUNK_SIZE;
       const ck = chunkKey(cx, cz);
       let bucket = this.edits.get(ck);
       if (!bucket) {
         bucket = new Map();
         this.edits.set(ck, bucket);
       }
-      bucket.set((y << 8) | (lz << 4) | lx, rawId);
+      bucket.set(blockIndex(lx, y, lz), rawId);
     }
   }
 
@@ -143,9 +149,9 @@ export class World {
   // Block coordinates are integers; shifts keep negative chunks correct.
   getBlockFast(x: number, y: number, z: number): number {
     if (y < 0 || y >= WORLD_HEIGHT) return AIR;
-    const chunk = this.chunks.get(`${x >> 4},${z >> 4}`);
+    const chunk = this.chunks.get(chunkKey(x >> 4, z >> 4));
     if (!chunk) return AIR;
-    return chunk.data[(y << 8) | ((z & 15) << 4) | (x & 15)];
+    return chunk.data[blockIndex(x & 15, y, z & 15)];
   }
 
   getBlock(x: number, y: number, z: number): number {
@@ -159,9 +165,7 @@ export class World {
     const key = chunkKey(cx, cz);
     const chunk = this.chunks.get(key);
     if (!chunk) return false;
-    const lx = x & 15;
-    const lz = z & 15;
-    const index = (y << 8) | (lz << 4) | lx;
+    const index = blockIndex(x & 15, y, z & 15);
     const oldId = chunk.data[index];
     chunk.data[index] = id;
 
@@ -171,7 +175,7 @@ export class World {
       this.edits.set(key, bucket);
     }
     bucket.set(index, id);
-    this.light.blockChanged(x, z, oldId ?? AIR, id);
+    this.light.blockChanged(x, z, oldId, id);
     return true;
   }
 

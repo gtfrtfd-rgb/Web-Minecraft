@@ -200,7 +200,10 @@ ${shader.fragmentShader}`;
     this.inFlight.delete(key);
     this.dirty.delete(key);
     const chunk = this.world.getChunk(cx, cz);
-    if (!chunk) return;
+    if (!chunk) {
+      this.removeMeshes(cx, cz);
+      return;
+    }
     const data = this.mesher.buildData(chunk);
     this.removeMeshes(cx, cz);
     this.attach(cx, cz, data);

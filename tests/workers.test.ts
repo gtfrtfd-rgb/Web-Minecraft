@@ -261,6 +261,7 @@ test('GameWorkers rejects error responses and fails over after a worker error', 
   const pending = pool.generate(1, 1, 1);
   channels[0].fail(new Error('channel died'));
   await assert.rejects(pending, /Worker failed/);
+  assert.equal(channels[0].terminated, true);
 
   // The dead channel is skipped for later work.
   const healthy = pool.generate(1, 2, 2);
@@ -289,4 +290,44 @@ test('GameWorkers rejects when no live workers remain', async () => {
   channels[0].fail('gone');
   await assert.rejects(pool.generate(1, 0, 0), /No workers available/);
   pool.terminate();
+});
+
+test('GameWorkers clears pending work when post throws and stays usable', async () => {
+  const channels: FakeChannel[] = [];
+  const pool = new GameWorkers({
+    table: makeTable(),
+    count: 1,
+    createChannel: () => {
+      const channel = fakeChannel();
+      channels.push(channel);
+      return channel;
+    },
+  });
+  const channel = channels[0];
+  const post = channel.post;
+  channel.post = () => { throw new Error('detached buffer'); };
+  await assert.rejects(pool.generate(1, 0, 0), /detached buffer/);
+  assert.equal(pool.pendingCount(), 0);
+
+  channel.post = post;
+  const next = pool.generate(1, 0, 0);
+  const job = channel.posted[1].message;
+  channel.emit({ id: job.id, type: 'terrain', data: new Uint16Array([7]) });
+  assert.deepEqual(await next, new Uint16Array([7]));
+  assert.equal(pool.pendingCount(), 0);
+  pool.terminate();
+});
+
+test('GameWorkers terminates channels when init post fails', () => {
+  const channel = fakeChannel();
+  channel.post = () => { throw new Error('init failed'); };
+  assert.throws(
+    () => new GameWorkers({
+      table: makeTable(),
+      count: 1,
+      createChannel: () => channel,
+    }),
+    /init failed/,
+  );
+  assert.equal(channel.terminated, true);
 });

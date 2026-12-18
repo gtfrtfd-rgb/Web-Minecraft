@@ -246,7 +246,6 @@ export class SkySystem {
     if (this.scene.background instanceof THREE.Color) {
       this.scene.background.copy(this.underwater ? UNDERWATER : this.surfaceBackground);
     }
-    if (this.stars) this.stars.visible = this.stars.visible && !this.underwater;
 
     if (this.sunSprite) {
       this.sunSprite.position.copy(this.sunDir).multiplyScalar(400);

@@ -38,11 +38,21 @@ export interface ColumnProfile {
 interface ChunkLike {
   cx: number;
   cz: number;
+  generated?: boolean;
   get(x: number, y: number, z: number): number;
   set(x: number, y: number, z: number, id: number): boolean;
 }
 
 const LEAF_IDS = new Set([ID.oak_leaves, ID.birch_leaves, ID.spruce_leaves]);
+const TREE_CACHE_LIMIT = 4096;
+
+function rememberTrees(cache: Map<string, Tree[]>, key: string, value: Tree[]): void {
+  if (!cache.has(key) && cache.size >= TREE_CACHE_LIMIT) {
+    const oldest = cache.keys().next().value;
+    if (oldest !== undefined) cache.delete(oldest);
+  }
+  cache.set(key, value);
+}
 
 function isEarlierTree(a: Tree, b: Tree): boolean {
   if (a.cx !== b.cx) return a.cx < b.cx;
@@ -54,11 +64,13 @@ export class Terrain {
   readonly seed: number;
   readonly treeCache: Map<string, Tree[]>;
   readonly rawTreeCache: Map<string, Tree[]>;
+  readonly siteTreeCache: Map<string, Tree[]>;
 
   constructor(seed: number) {
     this.seed = seed | 0;
     this.treeCache = new Map();
     this.rawTreeCache = new Map();
+    this.siteTreeCache = new Map();
   }
 
   height(x: number, z: number): number {
@@ -112,7 +124,7 @@ export class Terrain {
     this.generateOres(chunk, heights);
     this.generateTrees(chunk);
     this.generatePlants(chunk, heights);
-    (chunk as { generated?: boolean }).generated = true;
+    chunk.generated = true;
   }
 
   // Surface type for a world column, ignoring what has been built or grown on it.
@@ -266,8 +278,24 @@ export class Terrain {
       });
     }
 
-    this.rawTreeCache.set(key, trees);
+    rememberTrees(this.rawTreeCache, key, trees);
     return trees;
+  }
+
+  // Raw candidates that can actually grow a tree, after the surface check.
+  // Spacing checks ignore candidates rejected here instead of letting a
+  // "ghost" tree on sand or water block a valid neighbour.
+  siteTreesInChunk(cx: number, cz: number): Tree[] {
+    const key = `${cx},${cz}`;
+    const cached = this.siteTreeCache.get(key);
+    if (cached) return cached;
+    const valid: Tree[] = [];
+    for (const tree of this.rawTreesInChunk(cx, cz)) {
+      const surface = this.surfaceAt(tree.x, tree.z);
+      if (surface === ID.grass_block || surface === ID.snow_block) valid.push(tree);
+    }
+    rememberTrees(this.siteTreeCache, key, valid);
+    return valid;
   }
 
   treesInChunk(cx: number, cz: number): Tree[] {
@@ -275,13 +303,11 @@ export class Terrain {
     const cached = this.treeCache.get(key);
     if (cached) return cached;
     const kept: Tree[] = [];
-    for (const tree of this.rawTreesInChunk(cx, cz)) {
-      const surface = this.surfaceAt(tree.x, tree.z);
-      if (surface !== ID.grass_block && surface !== ID.snow_block) continue;
+    for (const tree of this.siteTreesInChunk(cx, cz)) {
       let blocked = false;
       for (let dz = -1; dz <= 1 && !blocked; dz += 1) {
         for (let dx = -1; dx <= 1 && !blocked; dx += 1) {
-          const neighbors = this.rawTreesInChunk(cx + dx, cz + dz);
+          const neighbors = this.siteTreesInChunk(cx + dx, cz + dz);
           for (const other of neighbors) {
             if (!isEarlierTree(other, tree)) continue;
             const ox = other.x - tree.x;
@@ -295,7 +321,7 @@ export class Terrain {
       }
       if (!blocked) kept.push(tree);
     }
-    this.treeCache.set(key, kept);
+    rememberTrees(this.treeCache, key, kept);
     return kept;
   }
 
@@ -333,7 +359,7 @@ export class Terrain {
       }
       setLeaf(baseLocalX, top + 1, baseLocalZ);
     } else {
-      const radius = tree.type === 'birch' ? 2 : 2;
+      const radius = 2;
       for (let dy = -2; dy <= 1; dy += 1) {
         const ly = top + dy;
         const r = dy === 1 ? 1 : radius;

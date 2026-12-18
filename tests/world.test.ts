@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { AIR, ID } from '../src/world/blocks.ts';
+import { AIR, BLOCK_COUNT, ID } from '../src/world/blocks.ts';
 import { CHUNK_SIZE, Chunk, WORLD_HEIGHT } from '../src/world/chunk.ts';
 import { World } from '../src/world/world.ts';
 import type { BlockEdits } from '../src/world/world.ts';
@@ -98,6 +98,33 @@ test('exported edits round-trip, including removals and negative coordinates', (
   assert.equal(restored.getBlock(-1, GROUND, -2), ID.glass);
   assert.equal(restored.getBlock(-17, GROUND, -17), ID.stone);
   assert.equal(restored.getBlock(0, GROUND, 0), ID.grass_block);
+});
+
+test('importEdits drops malformed keys and out-of-range ids', () => {
+  const edits = {
+    '0,4,0': ID.bricks,
+    '2,4,3': ID.glass,
+    '1.5,4,1': ID.glass,
+    '2,4': ID.glass,
+    '3,,4': ID.glass,
+    '4,abc,4': ID.glass,
+    '5,128,5': ID.glass,
+    '6,-1,6': ID.glass,
+    '7,4,7': BLOCK_COUNT + 1,
+    '8,4,8': -1,
+    '9,4,9': 1.5,
+    '10,4,10': '3',
+  } as unknown as BlockEdits;
+  const world = makeWorld(1, edits);
+  world.ensureChunk(0, 0);
+  assert.equal(world.getBlock(0, 4, 0), ID.bricks);
+  assert.equal(world.getBlock(2, 4, 3), ID.glass);
+  for (const [x, z] of [[1, 1], [3, 4], [4, 4], [7, 7], [8, 8], [9, 9], [10, 10]]) {
+    assert.equal(world.getBlock(x, 4, z), ID.grass_block, `bad edit leaked into ${x},4,${z}`);
+  }
+  assert.equal(world.getBlock(5, 128, 5), AIR);
+  assert.equal(world.getBlock(6, -1, 6), AIR);
+  assert.deepEqual(world.exportEdits(), { '0,4,0': ID.bricks, '2,4,3': ID.glass });
 });
 
 test('highestOpaqueY reports the surface of loaded chunks', () => {

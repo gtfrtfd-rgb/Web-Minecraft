@@ -837,8 +837,6 @@ export function buildChunkGeometry(
     const topY = above === waterId ? 1 : 0.9;
     const top = heights[(z + 1) * PADDED_SIZE + (x + 1)];
     const color = table.waterColor;
-    const skyBottom = skyAt(top, y);
-    const skyTop = skyAt(top, y + topY);
 
     const fill = (
       key: keyof typeof WATER_CORNERS,
@@ -846,9 +844,11 @@ export function buildChunkGeometry(
     ): void => {
       const c = WATER_CORNERS[key];
       for (let i = 0; i < 4; i += 1) {
+        const cornerY = c[i * 3 + 1] * topY;
         waterCorners[i * 3] = x + c[i * 3];
-        waterCorners[i * 3 + 1] = y + c[i * 3 + 1] * topY;
+        waterCorners[i * 3 + 1] = y + cornerY;
         waterCorners[i * 3 + 2] = z + c[i * 3 + 2];
+        suns[i] = skyAt(top, y + cornerY);
         blockLights[i] = sampleLightAt(
           waterCorners[i * 3] + nx * 0.5,
           waterCorners[i * 3 + 1] + ny * 0.5,
@@ -859,10 +859,6 @@ export function buildChunkGeometry(
 
     if (above !== waterId) {
       fill('top', 0, 1, 0);
-      suns[0] = skyTop;
-      suns[1] = skyTop;
-      suns[2] = skyTop;
-      suns[3] = skyTop;
       pushRawQuad(
         layers.water, waterCorners, waterUvs, 0, 1, 0,
         color[0], color[1], color[2], 1, suns, blockLights, waterOne, WATER_FLIPS.top, table.waterRect,
@@ -871,20 +867,12 @@ export function buildChunkGeometry(
     const below = sample(x, y - 1, z);
     if (!opaque[below] && below !== waterId) {
       fill('bottom', 0, -1, 0);
-      suns[0] = skyBottom;
-      suns[1] = skyBottom;
-      suns[2] = skyBottom;
-      suns[3] = skyBottom;
       pushRawQuad(
         layers.water, waterCorners, waterUvs, 0, -1, 0,
         color[0], color[1], color[2], 0.62, suns, blockLights, waterOne, WATER_FLIPS.bottom, table.waterRect,
       );
     }
 
-    suns[0] = skyBottom;
-    suns[1] = skyBottom;
-    suns[2] = skyTop;
-    suns[3] = skyTop;
     for (const key of ['north', 'south', 'west', 'east'] as const) {
       const n = WATER_NORMALS[key];
       const neighbor = sample(x + n[0], y, z + n[2]);

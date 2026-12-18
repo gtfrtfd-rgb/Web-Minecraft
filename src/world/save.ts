@@ -61,9 +61,43 @@ function openDatabase(): Promise<IDBDatabase> {
   return opening;
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === 'object' && !Array.isArray(value);
+}
+
+function finiteNumber(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value);
+}
+
 function parseSavedGame(value: unknown): SavedGame | null {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
-  return value as SavedGame;
+  if (!isRecord(value)) return null;
+  const save: SavedGame = {};
+  if (finiteNumber(value.version)) save.version = value.version;
+  if (finiteNumber(value.seed)) save.seed = value.seed;
+  if (finiteNumber(value.time)) save.time = value.time;
+  if (finiteNumber(value.selected)) save.selected = value.selected;
+  if (isRecord(value.edits)) {
+    const edits: Record<string, number> = {};
+    for (const [key, id] of Object.entries(value.edits)) {
+      if (finiteNumber(id) && Number.isInteger(id)) edits[key] = id;
+    }
+    save.edits = edits;
+  }
+  if (isRecord(value.player)) {
+    const raw = value.player;
+    if (finiteNumber(raw.x) && finiteNumber(raw.y) && finiteNumber(raw.z)) {
+      const player: SavedPlayer = { x: raw.x, y: raw.y, z: raw.z };
+      if (finiteNumber(raw.yaw)) player.yaw = raw.yaw;
+      if (finiteNumber(raw.pitch)) player.pitch = raw.pitch;
+      if (typeof raw.flying === 'boolean') player.flying = raw.flying;
+      save.player = player;
+    }
+  }
+  if (Array.isArray(value.hotbar)) {
+    save.hotbar = value.hotbar.map((id) =>
+      typeof id === 'number' && Number.isInteger(id) ? id : 0);
+  }
+  return save;
 }
 
 async function readStoredGame(): Promise<SavedGame | null> {

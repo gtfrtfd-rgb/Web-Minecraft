@@ -445,11 +445,22 @@ export class Hud {
     this.redrawHotbar();
   }
 
+  private drawSlotIcon(canvas: HTMLCanvasElement, id: number): void {
+    const icon = this.icons.get(id);
+    if (icon && this.atlas) {
+      drawIcon(canvas, icon, this.atlas);
+      return;
+    }
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+  }
+
   redrawHotbar(): void {
     if (!this.atlas) return;
     this.hotbarIds.forEach((id, index) => {
-      const icon = this.icons.get(id);
-      if (icon) drawIcon(this.slots[index].canvas, icon, this.atlas as TextureAtlas);
+      this.drawSlotIcon(this.slots[index].canvas, id);
     });
     this.updateSelection();
   }
@@ -472,9 +483,9 @@ export class Hud {
   }
 
   setSlotBlock(index: number, id: number): void {
+    if (index < 0 || index >= this.hotbarIds.length) return;
     this.hotbarIds[index] = id;
-    const icon = this.icons.get(id);
-    if (icon && this.atlas) drawIcon(this.slots[index].canvas, icon, this.atlas);
+    this.drawSlotIcon(this.slots[index].canvas, id);
     this.updateSelection();
     this.showBlockName(id);
   }

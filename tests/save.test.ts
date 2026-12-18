@@ -106,6 +106,30 @@ test('loadGame rejects corrupted data and migrates legacy saves', async () => {
   assert.deepEqual(await loadGame(), legacy);
 });
 
+test('loadGame filters malformed fields from stored saves', async () => {
+  useStorage(new MemoryStorage());
+  await clearGame();
+  await putRaw({
+    version: 'v1',
+    seed: 42,
+    edits: { '0,4,0': 3, '1,4,1': 1.5, '2,4,2': '4', '3,4,3': Number.NaN },
+    player: { x: 1, y: 2, z: 3, yaw: 'north', pitch: Infinity, flying: 'yes' },
+    hotbar: [1, 'x', 2.5, null, 3],
+    selected: '2',
+    time: 0.25,
+  });
+  assert.deepEqual(await loadGame(), {
+    seed: 42,
+    edits: { '0,4,0': 3 },
+    player: { x: 1, y: 2, z: 3 },
+    hotbar: [1, 0, 0, 0, 3],
+    time: 0.25,
+  });
+
+  await putRaw({ player: { x: 1, y: 2 } });
+  assert.deepEqual(await loadGame(), {});
+});
+
 test('clearGame removes the stored save and any legacy copy', async () => {
   const storage = new MemoryStorage();
   useStorage(storage);

@@ -125,6 +125,27 @@ test('trees keep spacing and only grow on grass or snow', () => {
   }
 });
 
+test('tree spacing ignores candidates rejected by the surface check', () => {
+  class GhostTerrain extends Terrain {
+    override rawTreesInChunk(cx: number, cz: number): Tree[] {
+      if (cx !== 0 || cz !== 0) return [];
+      return [
+        { cx: 0, cz: 0, index: 0, x: 5, y: 60, z: 5, type: 'oak', trunk: 4, seed: 1 },
+        { cx: 0, cz: 0, index: 1, x: 7, y: 60, z: 5, type: 'oak', trunk: 4, seed: 2 },
+      ];
+    }
+
+    override surfaceAt(wx: number, wz: number): number {
+      return wx === 5 && wz === 5 ? ID.sand : ID.grass_block;
+    }
+  }
+  const terrain = new GhostTerrain(1);
+  assert.deepEqual(terrain.siteTreesInChunk(0, 0).map((tree) => tree.x), [7]);
+  const kept = terrain.treesInChunk(0, 0);
+  assert.equal(kept.length, 1);
+  assert.equal(kept[0].x, 7);
+});
+
 test('spruce trees only grow in snow biomes', () => {
   let forestTrees = 0;
   let snowTrees = 0;

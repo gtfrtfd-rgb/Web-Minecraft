@@ -243,11 +243,10 @@ export class TouchControls {
       if (active) keys.add(code);
       else keys.delete(code);
     };
-    const diagonal = Math.abs(v.x) > DEAD_ZONE || Math.abs(v.y) > DEAD_ZONE;
-    set('KeyW', diagonal && -v.y > DEAD_ZONE);
-    set('KeyS', diagonal && v.y > DEAD_ZONE);
-    set('KeyD', diagonal && v.x > DEAD_ZONE);
-    set('KeyA', diagonal && -v.x > DEAD_ZONE);
+    set('KeyW', -v.y > DEAD_ZONE);
+    set('KeyS', v.y > DEAD_ZONE);
+    set('KeyD', v.x > DEAD_ZONE);
+    set('KeyA', -v.x > DEAD_ZONE);
   }
 
   setFullscreen(active: boolean): void {
@@ -263,6 +262,12 @@ export class TouchControls {
     this.root.classList.toggle('hidden', !visible);
     document.body.classList.toggle('touch-playing', visible);
     if (!visible) {
+      if (this.stickPointer !== null) {
+        try { this.stick.releasePointerCapture(this.stickPointer); } catch { /* not captured */ }
+      }
+      if (this.lookPointer !== null) {
+        try { this.look.releasePointerCapture(this.lookPointer); } catch { /* not captured */ }
+      }
       this.stickPointer = null;
       this.lookPointer = null;
       this.knob.style.transform = 'translate(-50%, -50%)';

@@ -240,6 +240,7 @@ test('loadInitialWorld falls back to local terrain and yields frames without wor
 
   const syncWorld = new World(5, new FlatTerrain());
   const syncRenderer = mockRenderer();
+  const syncProgress: number[] = [];
   await loadInitialWorld({
     world: syncWorld,
     seed: 5,
@@ -248,11 +249,16 @@ test('loadInitialWorld falls back to local terrain and yields frames without wor
     radius: 2,
     renderer: syncRenderer,
     generator: null,
-    report: () => {},
+    report: (_text, progress) => syncProgress.push(progress),
     nextFrame: async () => { frames += 1; },
   });
   assert.equal(syncWorld.chunks.size, 25);
   assert.equal(syncRenderer.syncBuilds.length, 25);
   assert.equal(syncRenderer.syncBuilds[0], '0,0');
   assert.ok(frames > 0);
+  assert.equal(syncProgress[0], 0.82);
+  assert.equal(syncProgress[syncProgress.length - 1], 0.99);
+  for (let i = 1; i < syncProgress.length; i += 1) {
+    assert.ok(syncProgress[i] >= syncProgress[i - 1]);
+  }
 });

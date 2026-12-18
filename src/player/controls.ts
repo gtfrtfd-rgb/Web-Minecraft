@@ -3,6 +3,18 @@
 const SENSITIVITY = 0.0022;
 const BREAK_DELAY = 0.22;
 const PLACE_DELAY = 0.24;
+const INTERACTIVE_TAGS = new Set([
+  'INPUT', 'TEXTAREA', 'SELECT', 'BUTTON', 'OPTION', 'A',
+]);
+
+// Keyboard input aimed at menus and form controls must keep its native
+// behaviour (Space toggles checkboxes, arrows move sliders, etc.).
+function isInteractiveTarget(target: EventTarget | null): boolean {
+  if (!target || typeof target !== 'object') return false;
+  const element = target as { tagName?: string; isContentEditable?: boolean };
+  if (element.isContentEditable) return true;
+  return element.tagName !== undefined && INTERACTIVE_TAGS.has(element.tagName.toUpperCase());
+}
 
 export interface ControlsPlayer {
   yaw: number;
@@ -182,6 +194,18 @@ export class Controls {
   }
 
   onKeyDown(event: KeyboardEvent): void {
+    if (!this.enabled) return;
+
+    if (!this.locked) {
+      // Menus and settings keep native keyboard behaviour. In the pause menu
+      // R returns to spawn and E closes the (unlocked) block picker; the game
+      // state guards in the callbacks decide which screens those apply to.
+      if (isInteractiveTarget(event.target) || event.repeat) return;
+      if (event.code === 'KeyR') this.callbacks.onRespawn?.();
+      else if (event.code === 'KeyE') this.callbacks.onTogglePicker?.();
+      return;
+    }
+
     if (event.code === 'F3') event.preventDefault();
     if (event.code === 'Space') event.preventDefault();
     if (event.code.startsWith('Arrow')) event.preventDefault();
@@ -194,7 +218,6 @@ export class Controls {
     if (event.code === 'KeyF') this.callbacks.onToggleFly?.();
     if (event.code === 'F3') this.callbacks.onToggleDebug?.();
     if (event.code === 'KeyE') this.callbacks.onTogglePicker?.();
-    if (event.code === 'KeyR' && !this.locked) this.callbacks.onRespawn?.();
     if (event.code.startsWith('Digit')) {
       const value = Number(event.code.slice(5));
       if (value >= 1 && value <= 9) this.callbacks.onSelectSlot?.(value - 1);

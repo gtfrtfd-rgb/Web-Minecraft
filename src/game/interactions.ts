@@ -2,6 +2,7 @@
 // rules can be tested directly.
 
 import { BLOCK_BY_ID, ID } from '../world/blocks.ts';
+import { WORLD_HEIGHT } from '../world/chunk.ts';
 import { EYE_HEIGHT } from '../player/constants.ts';
 import { raycast } from '../player/raycast.ts';
 import type { RayHit } from '../player/raycast.ts';
@@ -94,7 +95,7 @@ export class BlockInteractions {
     const tx = hit.x + hit.normal[0];
     const ty = hit.y + hit.normal[1];
     const tz = hit.z + hit.normal[2];
-    if (ty < 1 || ty >= 127) return false;
+    if (ty < 1 || ty >= WORLD_HEIGHT) return false;
     const existing = this.world.getBlockFast(tx, ty, tz);
     const existingBlock = BLOCK_BY_ID[existing];
     if (existing !== 0 && !existingBlock?.replaceable) return false;

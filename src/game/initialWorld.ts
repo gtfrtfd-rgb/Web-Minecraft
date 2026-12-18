@@ -67,18 +67,20 @@ export async function loadInitialWorld(options: InitialWorldOptions): Promise<vo
     const { cx, cz } = order[i];
     world.ensureChunk(cx, cz);
     if (i % 12 === 0) {
-      report('Генерация мира...', 0.82 + (i / order.length) * 0.08);
+      report('Генерация мира...', 0.82 + ((i + 1) / order.length) * 0.08);
       await yieldFrame();
     }
   }
+  report('Генерация мира...', 0.9);
 
   report('Построение чанков...', 0.9);
   for (let i = 0; i < order.length; i += 1) {
     const { cx, cz } = order[i];
     renderer.buildNow(cx, cz);
     if (i % 3 === 0) {
-      report('Построение чанков...', 0.9 + (i / order.length) * 0.09);
+      report('Построение чанков...', 0.9 + ((i + 1) / order.length) * 0.09);
       await yieldFrame();
     }
   }
+  report('Построение чанков...', 0.99);
 }

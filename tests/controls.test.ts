@@ -71,6 +71,91 @@ test('middle click picks once and does not touch break or place', () => {
   assert.equal(calls.place, 0);
 });
 
+function keyEvent(
+  code: string, target: EventTarget | null = null, repeat = false,
+): { event: KeyboardEvent; prevented: boolean } {
+  let prevented = false;
+  const event = {
+    code,
+    target,
+    repeat,
+    preventDefault() { prevented = true; },
+  } as unknown as KeyboardEvent;
+  return {
+    event,
+    get prevented() { return prevented; },
+  };
+}
+
+test('keyboard actions require pointer lock and respect form controls', () => {
+  const calls = { respawn: 0, picker: 0, debug: 0, fly: 0, slot: -1 };
+  const controls = new Controls({} as unknown as HTMLElement, { yaw: 0, pitch: 0 }, {
+    onRespawn: () => { calls.respawn += 1; },
+    onTogglePicker: () => { calls.picker += 1; },
+    onToggleDebug: () => { calls.debug += 1; },
+    onToggleFly: () => { calls.fly += 1; },
+    onSelectSlot: (index) => { calls.slot = index; },
+  });
+
+  // Without pointer lock the pause-menu shortcuts work, but gameplay keys do not.
+  const unlockedR = keyEvent('KeyR');
+  controls.onKeyDown(unlockedR.event);
+  assert.equal(calls.respawn, 1);
+  assert.equal(unlockedR.prevented, false);
+  const unlockedE = keyEvent('KeyE');
+  controls.onKeyDown(unlockedE.event);
+  assert.equal(calls.picker, 1);
+  assert.equal(unlockedE.prevented, false);
+  const unlockedSpace = keyEvent('Space');
+  controls.onKeyDown(unlockedSpace.event);
+  assert.equal(unlockedSpace.prevented, false);
+  assert.equal(controls.keys.has('Space'), false);
+  const unlockedF3 = keyEvent('F3');
+  controls.onKeyDown(unlockedF3.event);
+  assert.equal(calls.debug, 0);
+
+  // Focused settings inputs/bound buttons keep native keyboard behaviour.
+  const input = { tagName: 'INPUT' } as unknown as EventTarget;
+  const arrow = keyEvent('ArrowLeft', input);
+  controls.onKeyDown(arrow.event);
+  assert.equal(arrow.prevented, false);
+  const respawnInInput = keyEvent('KeyR', input);
+  controls.onKeyDown(respawnInInput.event);
+  assert.equal(calls.respawn, 1);
+  const pickerInInput = keyEvent('KeyE', input);
+  controls.onKeyDown(pickerInInput.event);
+  assert.equal(calls.picker, 1);
+
+  // Pointer lock enables gameplay keys even if a button kept focus.
+  controls.locked = true;
+  const button = { tagName: 'BUTTON' } as unknown as EventTarget;
+  const lockedSpace = keyEvent('Space', button);
+  controls.onKeyDown(lockedSpace.event);
+  assert.equal(lockedSpace.prevented, true);
+  assert.equal(controls.keys.has('Space'), true);
+  const f3 = keyEvent('F3');
+  controls.onKeyDown(f3.event);
+  assert.equal(f3.prevented, true);
+  assert.equal(calls.debug, 1);
+  const keyF = keyEvent('KeyF');
+  controls.onKeyDown(keyF.event);
+  assert.equal(calls.fly, 1);
+  const digit = keyEvent('Digit4');
+  controls.onKeyDown(digit.event);
+  assert.equal(calls.slot, 3);
+
+  // Repeats add held movement keys but do not retrigger one-shot actions.
+  const repeatE = keyEvent('KeyE', null, true);
+  controls.onKeyDown(repeatE.event);
+  assert.equal(calls.picker, 1);
+  assert.equal(controls.keys.has('KeyE'), true);
+
+  controls.enabled = false;
+  const disabledF3 = keyEvent('F3');
+  controls.onKeyDown(disabledF3.event);
+  assert.equal(calls.debug, 1);
+});
+
 test('touch mode drives look, buttons and pause without pointer lock', () => {
   const events: boolean[] = [];
   const calls = { break: 0, place: 0 };

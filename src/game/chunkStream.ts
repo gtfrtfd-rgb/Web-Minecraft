@@ -71,7 +71,8 @@ export class ChunkStreamer {
     this.radius = Math.max(1, Math.floor(radius));
   }
 
-  update(dt: number, playerX: number, playerZ: number): void {    this.timer -= dt;
+  update(dt: number, playerX: number, playerZ: number): void {
+    this.timer -= dt;
     if (this.timer > 0) return;
     this.timer = this.interval;
 

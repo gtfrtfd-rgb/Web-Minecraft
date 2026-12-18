@@ -95,8 +95,13 @@ export class GameWorkers {
       );
       this.slots.push(slot);
     }
-    for (const slot of this.slots) {
-      slot.channel.post({ id: 0, type: 'init', table: this.table }, []);
+    try {
+      for (const slot of this.slots) {
+        slot.channel.post({ id: 0, type: 'init', table: this.table }, []);
+      }
+    } catch (error) {
+      this.terminate();
+      throw error;
     }
   }
 
@@ -146,17 +151,24 @@ export class GameWorkers {
       if (!target || slot.inFlight < target.inFlight) target = slot;
     }
     if (!target) return Promise.reject(new Error('No workers available'));
+    const slot = target;
     const id = this.nextId;
     this.nextId += 1;
     const request = build(id);
     return new Promise<T>((resolve, reject) => {
-      target!.pending.set(id, {
+      slot.pending.set(id, {
         resolve: resolve as (value: unknown) => void,
         reject,
         read,
       });
-      target!.inFlight += 1;
-      target!.channel.post(request, transfer);
+      slot.inFlight += 1;
+      try {
+        slot.channel.post(request, transfer);
+      } catch (error) {
+        slot.pending.delete(id);
+        slot.inFlight = Math.max(0, slot.inFlight - 1);
+        reject(error instanceof Error ? error : new Error(String(error)));
+      }
     });
   }
 
@@ -179,11 +191,17 @@ export class GameWorkers {
   }
 
   private handleFailure(slot: WorkerSlot, error: unknown): void {
+    if (!slot.alive) return;
     slot.alive = false;
     slot.inFlight = 0;
     const message = error instanceof Error ? error.message : String(error);
     const failure = new Error(`Worker failed: ${message}`);
     for (const job of slot.pending.values()) job.reject(failure);
     slot.pending.clear();
+    try {
+      slot.channel.terminate();
+    } catch {
+      /* worker may already be gone */
+    }
   }
 }

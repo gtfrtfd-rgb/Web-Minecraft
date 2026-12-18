@@ -164,6 +164,7 @@ export async function startGame(hud: Hud): Promise<void> {
     let pickerOpen = false;
     let debugVisible = false;
     let ready = false;
+    let atMainMenu = true;
     let hudTimer = 0;
     let fpsFrames = 0;
     let fpsTime = 0;
@@ -268,6 +269,7 @@ export async function startGame(hud: Hud): Promise<void> {
         hud.showBlockName(hud.currentBlock());
       },
       onToggleDebug: () => {
+        if (!controls.locked) return;
         debugVisible = !debugVisible;
         hud.setDebugVisible(debugVisible);
       },
@@ -276,6 +278,7 @@ export async function startGame(hud: Hud): Promise<void> {
         else if (controls.locked) openPicker();
       },
       onRespawn: () => {
+        if (!ready || pickerOpen || controls.locked || atMainMenu) return;
         player.position.set(spawn.x, spawn.y + 1, spawn.z);
         player.velocity.set(0, 0, 0);
         saveController.markDirty();
@@ -314,6 +317,7 @@ export async function startGame(hud: Hud): Promise<void> {
 
     hud.setCallbacks({
       onPlay: () => {
+        atMainMenu = false;
         hud.hideOverlay();
         if (isTouch) {
           controls.startTouch();
@@ -346,6 +350,7 @@ export async function startGame(hud: Hud): Promise<void> {
       onToggleFullscreen: toggleFullscreenMode,
       onSettingsChange: applySettings,
       onExitToMenu: () => {
+        atMainMenu = true;
         hud.showStart(false);
         void saveNow();
       },

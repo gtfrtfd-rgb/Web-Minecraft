@@ -218,6 +218,34 @@ test('water emits a tinted surface with the lowered top and atlas UVs', () => {
   }
 });
 
+test('water side faces keep sky light aligned with their vertical corners', () => {
+  const table = compileRenderTable(makeTable());
+  const blocks = new Uint16Array(PADDED_VOLUME);
+  padSet(blocks, 5, 4, 5, ID.stone);
+  padSet(blocks, 5, 5, 5, ID.water);
+  padSet(blocks, 5, 9, 5, ID.stone); // roof at y=9 shapes the sky gradient
+  const geometry = buildChunkGeometry(paddedInput(blocks), table);
+  assert.ok(geometry.water);
+  const { positions, normals, lights } = geometry.water;
+  let sideQuads = 0;
+  for (let v = 0; v < positions.length / 3; v += 4) {
+    if (Math.abs(normals[v * 3 + 1]) > 0.5) continue;
+    sideQuads += 1;
+    const top: number[] = [];
+    const bottom: number[] = [];
+    for (let k = 0; k < 4; k += 1) {
+      const y = positions[(v + k) * 3 + 1];
+      const sky = lights[(v + k) * 2];
+      if (y > 5.45) top.push(sky);
+      else bottom.push(sky);
+    }
+    assert.equal(top.length, 2);
+    assert.equal(bottom.length, 2);
+    assert.ok(Math.min(...top) > Math.max(...bottom));
+  }
+  assert.equal(sideQuads, 4);
+});
+
 test('render table mirrors block flags, water rect and linear tint colors', () => {
   const table = makeTable();
   assert.equal(table.waterId, ID.water);
